@@ -1,0 +1,297 @@
+import {
+  Document,
+  Packer,
+  Paragraph,
+  TextRun,
+  Table,
+  TableRow,
+  TableCell,
+  WidthType,
+  BorderStyle,
+  TableLayoutType,
+  Header,
+  Footer,
+  ImageRun,
+  AlignmentType,
+  HorizontalPositionAlign,
+  VerticalPositionAlign,
+  HorizontalPositionRelativeFrom,
+  VerticalPositionRelativeFrom,
+  PageNumber,
+} from "docx";
+import fs from "fs";
+import path from "path";
+
+// Brand assets extracted from the reference SOW documents.
+const BRAND_DIR = path.join(process.cwd(), "assets", "brand");
+function readBrand(file: string): Buffer | null {
+  try {
+    return fs.readFileSync(path.join(BRAND_DIR, file));
+  } catch {
+    return null;
+  }
+}
+
+const BODY_SIZE = 24; // 12pt (matches the reference SOW body text)
+const HEADING_SIZES = [34, 32, 28, 24]; // h1..h4 in half-points (17,16,14,12pt)
+const INK = "111827";
+const MUTED = "6B7280";
+
+// Parse inline **bold** / `code` / *italic* into docx TextRuns.
+function inlineRuns(text: string, size = BODY_SIZE): TextRun[] {
+  const runs: TextRun[] = [];
+  const re = /(\*\*[^*]+\*\*)|(`[^`]+`)|(\*[^*]+\*)|(_[^_]+_)/g;
+  let last = 0;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    if (m.index > last)
+      runs.push(new TextRun({ text: text.slice(last, m.index), size }));
+    const tok = m[0];
+    if (tok.startsWith("**")) {
+      runs.push(new TextRun({ text: tok.slice(2, -2), bold: true, size }));
+    } else if (tok.startsWith("`")) {
+      runs.push(new TextRun({ text: tok.slice(1, -1), font: "Consolas", size }));
+    } else {
+      runs.push(new TextRun({ text: tok.slice(1, -1), italics: true, size }));
+    }
+    last = m.index + tok.length;
+  }
+  if (last < text.length)
+    runs.push(new TextRun({ text: text.slice(last), size }));
+  return runs.length ? runs : [new TextRun({ text, size })];
+}
+
+function splitTableRow(line: string): string[] {
+  return line
+    .trim()
+    .replace(/^\||\|$/g, "")
+    .split("|")
+    .map((c) => c.trim());
+}
+
+// Usable content width in twips: Letter (12240) minus left+right margins (1080 each).
+const CONTENT_WIDTH = 12240 - 1080 - 1080;
+
+function buildTable(rows: string[]): Table {
+  const cells = rows.map(splitTableRow);
+  const isDivider = (r: string[]) => r.every((c) => /^:?-{2,}:?$/.test(c));
+  const body = cells.filter((r) => !isDivider(r));
+  const border = { style: BorderStyle.SINGLE, size: 1, color: "D1D5DB" };
+
+  // Explicit, even column widths so Word/Google Docs do not collapse columns
+  // down to a single character. Fixed layout honours these widths.
+  const nCols = Math.max(1, ...body.map((r) => r.length));
+  const colWidth = Math.floor(CONTENT_WIDTH / nCols);
+  const columnWidths = Array.from({ length: nCols }, () => colWidth);
+
+  return new Table({
+    width: { size: CONTENT_WIDTH, type: WidthType.DXA },
+    layout: TableLayoutType.FIXED,
+    columnWidths,
+    rows: body.map(
+      (r, ri) =>
+        new TableRow({
+          children: Array.from({ length: nCols }, (_unused, ci) => {
+            const c = r[ci] ?? "";
+            return new TableCell({
+              width: { size: colWidth, type: WidthType.DXA },
+              margins: { top: 40, bottom: 40, left: 100, right: 100 },
+              shading: ri === 0 ? { fill: "F3F4F6" } : undefined,
+              borders: { top: border, bottom: border, left: border, right: border },
+              children: [
+                new Paragraph({
+                  children:
+                    ri === 0
+                      ? [new TextRun({ text: c, bold: true, size: BODY_SIZE })]
+                      : inlineRuns(c),
+                }),
+              ],
+            });
+          }),
+        })
+    ),
+  });
+}
+
+// Header on every page: the Rainstream wordmark, with the faint shield watermark
+// floating behind the page (matching the reference SOW format).
+function buildHeader(): Header {
+  const children: Paragraph[] = [];
+  const wordmark = readBrand("wordmark.png");
+  const watermark = readBrand("watermark.png");
+
+  const runs: ImageRun[] = [];
+  if (watermark) {
+    runs.push(
+      new ImageRun({
+        type: "png",
+        data: watermark,
+        transformation: { width: 380, height: 380 },
+        floating: {
+          horizontalPosition: {
+            relative: HorizontalPositionRelativeFrom.PAGE,
+            align: HorizontalPositionAlign.CENTER,
+          },
+          verticalPosition: {
+            relative: VerticalPositionRelativeFrom.PAGE,
+            align: VerticalPositionAlign.CENTER,
+          },
+          behindDocument: true,
+          allowOverlap: true,
+        },
+      })
+    );
+  }
+  if (wordmark) {
+    runs.push(
+      new ImageRun({
+        type: "png",
+        data: wordmark,
+        transformation: { width: 188, height: 44 },
+      })
+    );
+  }
+
+  children.push(
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      children: runs,
+    })
+  );
+  return new Header({ children });
+}
+
+function buildFooter(): Footer {
+  return new Footer({
+    children: [
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        border: {
+          top: { style: BorderStyle.SINGLE, size: 4, color: "E5E7EB", space: 6 },
+        },
+        children: [
+          new TextRun({
+            text: "Rainstream Technologies      ",
+            size: 16,
+            color: MUTED,
+          }),
+          new TextRun({ children: ["Page ", PageNumber.CURRENT], size: 16, color: MUTED }),
+        ],
+      }),
+    ],
+  });
+}
+
+export async function markdownToDocx(
+  title: string,
+  markdown: string
+): Promise<Buffer> {
+  const lines = (markdown || "").replace(/\r\n/g, "\n").split("\n");
+  const children: (Paragraph | Table)[] = [];
+  let i = 0;
+  let seenTitle = false;
+
+  while (i < lines.length) {
+    const line = lines[i];
+
+    if (!line.trim()) {
+      i++;
+      continue;
+    }
+
+    // horizontal rule
+    if (/^\s*([-*_])\1{2,}\s*$/.test(line)) {
+      children.push(new Paragraph({ text: "" }));
+      i++;
+      continue;
+    }
+
+    // heading
+    const h = /^(#{1,6})\s+(.*)$/.exec(line);
+    if (h) {
+      const level = Math.min(h[1].length, 4);
+      const size = HEADING_SIZES[level - 1];
+      const isTitle = level === 1 && !seenTitle;
+      if (isTitle) seenTitle = true;
+      children.push(
+        new Paragraph({
+          alignment: isTitle ? AlignmentType.CENTER : AlignmentType.LEFT,
+          spacing: { before: isTitle ? 0 : 240, after: 100 },
+          children: [
+            new TextRun({ text: h[2], bold: true, size, color: INK }),
+          ],
+        })
+      );
+      i++;
+      continue;
+    }
+
+    // table
+    if (line.trim().startsWith("|")) {
+      const tbl: string[] = [];
+      while (i < lines.length && lines[i].trim().startsWith("|")) {
+        tbl.push(lines[i]);
+        i++;
+      }
+      children.push(buildTable(tbl));
+      children.push(new Paragraph({ text: "" }));
+      continue;
+    }
+
+    // bullet list
+    if (/^\s*[-*+]\s+/.test(line)) {
+      children.push(
+        new Paragraph({
+          bullet: { level: 0 },
+          spacing: { after: 40 },
+          children: inlineRuns(line.replace(/^\s*[-*+]\s+/, "")),
+        })
+      );
+      i++;
+      continue;
+    }
+
+    // ordered list (keep the number text for reliability)
+    const ol = /^\s*(\d+[.)])\s+(.*)$/.exec(line);
+    if (ol) {
+      children.push(
+        new Paragraph({
+          spacing: { before: 40 },
+          indent: { left: 360 },
+          children: [
+            new TextRun({ text: `${ol[1]} `, bold: true, size: BODY_SIZE }),
+            ...inlineRuns(ol[2]),
+          ],
+        })
+      );
+      i++;
+      continue;
+    }
+
+    // paragraph
+    children.push(
+      new Paragraph({ spacing: { after: 80 }, children: inlineRuns(line) })
+    );
+    i++;
+  }
+
+  const doc = new Document({
+    creator: "Rainstream Technologies",
+    title,
+    styles: {
+      default: { document: { run: { font: "Calibri", size: BODY_SIZE } } },
+    },
+    sections: [
+      {
+        properties: {
+          page: { margin: { top: 1440, bottom: 1440, left: 1080, right: 1080 } },
+        },
+        headers: { default: buildHeader() },
+        footers: { default: buildFooter() },
+        children,
+      },
+    ],
+  });
+
+  return Packer.toBuffer(doc);
+}

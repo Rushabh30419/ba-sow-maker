@@ -1,0 +1,77 @@
+// BA-SOW-MAKER — Prisma schema (MySQL)
+// Run `npm run db:push` (or `npm run db:migrate`) after editing.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model Project {
+  id           String   @id @default(uuid())
+  name         String
+  clientName   String?  @map("client_name")
+  logoUrl      String?  @map("logo_url") @db.Text
+  requirements String?  @db.LongText // the pasted project details
+  provider     String?  // selected AI provider key
+  model        String?  // model override
+  status       String   @default("draft")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  steps    ProjectStep[]
+  versions StepVersion[]
+
+  @@map("projects")
+}
+
+// Latest version of each generated step (questions | sow | milestones).
+model ProjectStep {
+  id        BigInt   @id @default(autoincrement())
+  projectId String   @map("project_id")
+  stepKey   String   @map("step_key") // questions | sow | milestones
+  title     String?
+  content   String?  @db.LongText
+  version   Int      @default(1)
+  provider  String?
+  model     String?
+  status    String   @default("generated")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, stepKey], name: "projectId_stepKey")
+  @@index([projectId])
+  @@map("project_steps")
+}
+
+// Full history of every generation / regeneration.
+model StepVersion {
+  id         BigInt   @id @default(autoincrement())
+  projectId  String   @map("project_id")
+  stepKey    String   @map("step_key")
+  version    Int
+  content    String?  @db.LongText
+  updateNote String?  @map("update_note") @db.Text // change prompt that produced this version
+  provider   String?
+  model      String?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, stepKey, version])
+  @@map("step_versions")
+}
+
+// Key/value settings: default logo, default SOW format template, etc.
+model AppSetting {
+  key       String   @id @map("setting_key")
+  value     String?  @map("setting_value") @db.LongText
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("app_settings")
+}
