@@ -166,6 +166,10 @@ export function buildStepMessages(
     updateNote?: string;
     previousContent?: string;
     milestoneCount?: number;
+    // Custom system persona (user's AI instructions). Falls back to BA_MINDSET.
+    aiInstructions?: string;
+    // Retrieved RAG context (uploaded docs) to ground the generation.
+    ragContext?: string;
   }
 ): ChatMessage[] {
   let instruction: string;
@@ -181,6 +185,19 @@ export function buildStepMessages(
       break;
     default:
       throw new Error(`Unknown step "${stepKey}"`);
+  }
+
+  // Ground the model in any retrieved reference material (uploaded documents).
+  if (opts?.ragContext?.trim()) {
+    instruction += `
+
+----------------------------------------
+REFERENCE MATERIAL retrieved from the project's uploaded documents. Treat this as
+authoritative context about the project. Use it to be specific and correct; do not
+contradict it. If it conflicts with the brief, prefer the brief and note the conflict.
+"""
+${opts.ragContext}
+"""`;
   }
 
   // Regeneration with an update: feed the previous output + the change request,
@@ -204,7 +221,7 @@ preserving everything still valid. Keep the same format. Do not use em dashes.`;
   }
 
   return [
-    { role: "system", content: BA_MINDSET },
+    { role: "system", content: opts?.aiInstructions?.trim() || BA_MINDSET },
     { role: "user", content: instruction },
   ];
 }

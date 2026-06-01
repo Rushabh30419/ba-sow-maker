@@ -81,3 +81,40 @@ TASK_COMPLETED
 ## Next Step: User re-exports docx to see centered logo + proper tables.
 
 TASK_COMPLETED
+
+## Task: Add optional milestone-count control + commit everything
+## Action:
+  - Milestones: optional "Auto" vs "Specify N" (1-20). prompts.ts enforces EXACTLY N,
+    fits all scope into them, strict sequential order. Threaded UI -> generate API -> prompt.
+  - Verified live: count=3 produced exactly Milestone 1/2/3, in order, no em-dash/think.
+  - git init; .gitignore add next-env.d.ts + .claude/; confirmed no .env secrets tracked.
+  - Committed 41 files on master: 23d034b "Initial commit: BA SOW Maker".
+## Result: Build green; feature verified; repo initialized and committed.
+## Decision: Committed to master (fresh local repo, no remote). .env* stays gitignored.
+## Next Step: Optional GitHub remote/push if user wants.
+
+TASK_COMPLETED
+
+## Task: Fix regenerate loading + plan major expansion
+## Action: Read codebase (Next14 App Router, MySQL+Prisma, AI gen of questions/sow/milestones). Fixed regenerate button loading: added busyAction state in src/app/projects/[id]/page.tsx so each button (generate/regenerate/update) shows its own spinner + a "Regenerating..." overlay on the document area. Confirmed decisions with user.
+## Result: Regenerate now shows clear loading per step. Decisions: Postgres+pgvector via Docker; embeddings via existing MiniMax/OpenAI-compat provider (configurable); multi-user email+password auth; TipTap WYSIWYG editor.
+## Decision: Build major features in phases: data layer -> docker -> auth -> RAG/embeddings -> chat/contexts -> per-user settings/branding -> TipTap -> corporate restyle.
+## Next Step: Rewrite prisma schema for Postgres + pgvector + User/Document/Chunk/ChatContext/ChatMessage/UserSetting models.
+
+TASK_COMPLETED
+
+## Task: Major expansion - auth, RAG, chat, branding, Docker, TipTap
+## Action: Migrated MySQL->PostgreSQL+pgvector (prisma schema: User, UserSetting, Document, DocumentChunk vector(1536), ChatContext, ChatMessage + userId on Project). Added: bcrypt+jose auth (src/lib/auth.ts, auth-constants.ts, middleware.ts, /api/auth/*), login/register pages, per-user settings (src/lib/settings.ts + /api/settings) with AI instructions/brand colors/logo/SOW format defaults, embeddings (src/lib/embeddings.ts MiniMax+OpenAI-compat), RAG (src/lib/rag.ts chunk/index/retrieve raw SQL), document extract (pdf/docx/txt via src/lib/extract.ts), document upload/list/delete routes, chat contexts CRUD + RAG chat route, ChatPanel/DocumentsPanel/RichTextEditor(TipTap)/ThemeProvider components. Wired generate + export routes to user scope + branding. Docker: Dockerfile (standalone), docker-compose (pgvector/pgvector:pg16 + app), next.config output standalone.
+## Result: `npm run build` clean (17 routes, edge-safe middleware 32kB). Verified against real Docker pgvector DB: schema pushes, vector(1536) column + extensions created, cosine-distance insert/retrieve SQL works, FK cascades work. Earlier: fixed regenerate loading (busyAction per-button spinner + overlay).
+## Decision: Embeddings default MiniMax embo-01 1536-dim (configurable via EMBEDDINGS_*). Auth = email+password JWT cookie. Brief/requirements stored as HTML from TipTap, stripped to text for prompts.
+## Next Step: User runs `docker compose up -d db` (already running) + `npm run dev`, registers an account. Optional: full `docker compose up --build`. Consider seed/migration for any old MySQL data (not migrated - fresh start).
+
+TASK_COMPLETED
+
+## Task: Switch RAG embeddings to local BAAI/bge-m3 via Docker
+## Action: Added local TEI path to src/lib/embeddings.ts (embedLocalTEI hits TEI native /embed; provider keys local/tei/bge/bge-m3; no API key). Default EMBEDDINGS_PROVIDER=local, model BAAI/bge-m3, dim 1024, EMBEDDINGS_BASE_URL. Changed schema vector(1536)->vector(1024) and ALTERed running DB column. Added `embeddings` service to docker-compose using ghcr.io/huggingface/text-embeddings-inference:cpu-1.7 (cpu-1.5 had hf-hub "relative URL without a base" bug) with HF_ENDPOINT set + hfcache volume; app depends_on it with EMBEDDINGS_BASE_URL=http://embeddings:80. Updated .env/.env.local/.env.example.
+## Result: tsc clean. TEI cpu-1.7 downloaded bge-m3 ONNX, /embed returns 1024-dim. Full RAG insert+cosine retrieve verified with real bge-m3 vectors: query correctly ranked the semantically relevant chunk first (0.38 vs 0.67/0.71).
+## Decision: Use TEI cpu-1.7 (not 1.5). bge-m3 = 1024 dim. Local, no API key, private/offline.
+## Next Step: For host dev, run `docker compose up -d db embeddings` then `npm run dev`. Full stack: `docker compose up -d --build`.
+
+TASK_COMPLETED

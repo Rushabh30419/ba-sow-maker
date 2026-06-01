@@ -1,30 +1,80 @@
-// BA-SOW-MAKER — Prisma schema (MySQL)
+// BA-SOW-MAKER — Prisma schema (PostgreSQL + pgvector)
 // Run `npm run db:push` (or `npm run db:migrate`) after editing.
+//
+// The pgvector extension powers the RAG store. Embeddings live in the
+// `document_chunks.embedding` column, declared as Unsupported("vector(N)")
+// because Prisma has no first-class vector type yet. Similarity search is
+// done with raw SQL (see src/lib/rag.ts).
 
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
 }
 
 datasource db {
-  provider = "mysql"
-  url      = env("DATABASE_URL")
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [vector, pgcrypto]
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+//  Auth / multi-tenancy
+// ─────────────────────────────────────────────────────────────────────────────
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  name         String?
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  projects     Project[]
+  settings     UserSetting[]
+  documents    Document[]
+  chatContexts ChatContext[]
+
+  @@map("users")
+}
+
+// Per-user key/value settings: ai_instructions, brand_primary, brand_secondary,
+// logo_url, app_name, sow_format. Falls back to global defaults when unset.
+model UserSetting {
+  id        BigInt   @id @default(autoincrement())
+  userId    String   @map("user_id")
+  key       String   @map("setting_key")
+  value     String?  @map("setting_value")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key], name: "userId_key")
+  @@index([userId])
+  @@map("user_settings")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Projects + generated deliverables
+// ─────────────────────────────────────────────────────────────────────────────
 model Project {
   id           String   @id @default(uuid())
+  userId       String   @map("user_id")
   name         String
   clientName   String?  @map("client_name")
-  logoUrl      String?  @map("logo_url") @db.Text
-  requirements String?  @db.LongText // the pasted project details
+  logoUrl      String?  @map("logo_url")
+  requirements String?  // the pasted project details (may hold HTML from TipTap)
   provider     String?  // selected AI provider key
   model        String?  // model override
   status       String   @default("draft")
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
-  steps    ProjectStep[]
-  versions StepVersion[]
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  steps        ProjectStep[]
+  versions     StepVersion[]
+  documents    Document[]
+  chatContexts ChatContext[]
 
+  @@index([userId])
   @@map("projects")
 }
 
@@ -34,7 +84,7 @@ model ProjectStep {
   projectId String   @map("project_id")
   stepKey   String   @map("step_key") // questions | sow | milestones
   title     String?
-  content   String?  @db.LongText
+  content   String?
   version   Int      @default(1)
   provider  String?
   model     String?
@@ -55,8 +105,8 @@ model StepVersion {
   projectId  String   @map("project_id")
   stepKey    String   @map("step_key")
   version    Int
-  content    String?  @db.LongText
-  updateNote String?  @map("update_note") @db.Text // change prompt that produced this version
+  content    String?
+  updateNote String?  @map("update_note") // change prompt that produced this version
   provider   String?
   model      String?
   createdAt  DateTime @default(now()) @map("created_at")
@@ -67,10 +117,90 @@ model StepVersion {
   @@map("step_versions")
 }
 
-// Key/value settings: default logo, default SOW format template, etc.
+// ─────────────────────────────────────────────────────────────────────────────
+//  RAG: uploaded documents + their embedded chunks
+// ─────────────────────────────────────────────────────────────────────────────
+model Document {
+  id        String   @id @default(uuid())
+  projectId String   @map("project_id")
+  userId    String   @map("user_id")
+  contextId String?  @map("context_id") // optional: scoped to a chat context
+  filename  String
+  mimeType  String?  @map("mime_type")
+  source    String?  // free-text context label (e.g. "Client brief", "Kickoff call")
+  bytes     Int      @default(0)
+  text      String?  // extracted plain text
+  status    String   @default("processing") // processing | ready | failed
+  error     String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  project Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  context ChatContext? @relation(fields: [contextId], references: [id], onDelete: SetNull)
+  chunks  DocumentChunk[]
+
+  @@index([projectId])
+  @@index([contextId])
+  @@map("documents")
+}
+
+model DocumentChunk {
+  id         BigInt   @id @default(autoincrement())
+  documentId String   @map("document_id")
+  projectId  String   @map("project_id")
+  contextId  String?  @map("context_id")
+  idx        Int      @default(0)
+  content    String
+  // embedding vector — dimension must match EMBEDDINGS_DIM.
+  // 1024 = BAAI/bge-m3 (the default local TEI model). Managed via raw SQL.
+  embedding  Unsupported("vector(1024)")?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([contextId])
+  @@map("document_chunks")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Chat: user-named contexts (NOT platform-specific labels) + messages
+// ─────────────────────────────────────────────────────────────────────────────
+model ChatContext {
+  id        String   @id @default(uuid())
+  projectId String   @map("project_id")
+  userId    String   @map("user_id")
+  name      String // free-form, e.g. "General", "Client thread", anything the user types
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  project   Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages  ChatMessage[]
+  documents Document[]
+
+  @@index([projectId])
+  @@map("chat_contexts")
+}
+
+model ChatMessage {
+  id        BigInt   @id @default(autoincrement())
+  contextId String   @map("context_id")
+  role      String // user | assistant
+  content   String
+  citations String?  // JSON array of {documentId, filename, snippet}
+  createdAt DateTime @default(now()) @map("created_at")
+
+  context ChatContext @relation(fields: [contextId], references: [id], onDelete: Cascade)
+
+  @@index([contextId])
+  @@map("chat_messages")
+}
+
+// Global key/value settings (system-wide defaults / seeds).
 model AppSetting {
   key       String   @id @map("setting_key")
-  value     String?  @map("setting_value") @db.LongText
+  value     String?  @map("setting_value")
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("app_settings")

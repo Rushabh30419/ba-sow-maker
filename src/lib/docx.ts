@@ -37,6 +37,37 @@ const HEADING_SIZES = [34, 32, 28, 24]; // h1..h4 in half-points (17,16,14,12pt)
 const INK = "111827";
 const MUTED = "6B7280";
 
+// Per-user branding applied to exported documents. Falls back to the bundled
+// Rainstream brand assets / violet palette when not provided.
+export interface DocxBrand {
+  appName?: string;
+  primaryColor?: string; // hex, with or without leading '#'
+  logo?: Buffer | null;
+  logoType?: "png" | "jpg" | "gif" | "bmp";
+}
+
+function hex(color?: string, fallback = "7C3AED"): string {
+  if (!color) return fallback;
+  const c = color.replace(/^#/, "").trim();
+  return /^[0-9a-fA-F]{6}$/.test(c) ? c.toUpperCase() : fallback;
+}
+
+// Decode a data URL (data:image/png;base64,...) into a buffer + docx image type.
+export function decodeDataUrl(
+  dataUrl?: string | null
+): { buffer: Buffer; type: "png" | "jpg" | "gif" | "bmp" } | null {
+  if (!dataUrl) return null;
+  const m = /^data:image\/([a-zA-Z+]+);base64,(.+)$/.exec(dataUrl.trim());
+  if (!m) return null;
+  const fmt = m[1].toLowerCase();
+  const type = fmt === "jpeg" || fmt === "jpg" ? "jpg" : fmt === "gif" ? "gif" : fmt === "bmp" ? "bmp" : "png";
+  try {
+    return { buffer: Buffer.from(m[2], "base64"), type };
+  } catch {
+    return null;
+  }
+}
+
 // Parse inline **bold** / `code` / *italic* into docx TextRuns.
 function inlineRuns(text: string, size = BODY_SIZE): TextRun[] {
   const runs: TextRun[] = [];
@@ -115,12 +146,24 @@ function buildTable(rows: string[]): Table {
 
 // Header on every page: the Rainstream wordmark, with the faint shield watermark
 // floating behind the page (matching the reference SOW format).
-function buildHeader(): Header {
+function buildHeader(brand?: DocxBrand): Header {
   const children: Paragraph[] = [];
-  const wordmark = readBrand("wordmark.png");
-  const watermark = readBrand("watermark.png");
+  // A user-supplied logo replaces the bundled wordmark; the watermark is only
+  // shown when no custom logo is set (it is Rainstream-specific).
+  const customLogo = brand?.logo;
+  const wordmark = customLogo ? null : readBrand("wordmark.png");
+  const watermark = customLogo ? null : readBrand("watermark.png");
 
   const runs: ImageRun[] = [];
+  if (customLogo) {
+    runs.push(
+      new ImageRun({
+        type: brand?.logoType || "png",
+        data: customLogo,
+        transformation: { width: 188, height: 56 },
+      })
+    );
+  }
   if (watermark) {
     runs.push(
       new ImageRun({
@@ -161,7 +204,7 @@ function buildHeader(): Header {
   return new Header({ children });
 }
 
-function buildFooter(): Footer {
+function buildFooter(brand?: DocxBrand): Footer {
   return new Footer({
     children: [
       new Paragraph({
@@ -171,7 +214,7 @@ function buildFooter(): Footer {
         },
         children: [
           new TextRun({
-            text: "Rainstream Technologies      ",
+            text: `${brand?.appName || "Rainstream Technologies"}      `,
             size: 16,
             color: MUTED,
           }),
@@ -184,8 +227,10 @@ function buildFooter(): Footer {
 
 export async function markdownToDocx(
   title: string,
-  markdown: string
+  markdown: string,
+  brand?: DocxBrand
 ): Promise<Buffer> {
+  const headingColor = hex(brand?.primaryColor);
   const lines = (markdown || "").replace(/\r\n/g, "\n").split("\n");
   const children: (Paragraph | Table)[] = [];
   let i = 0;
@@ -218,7 +263,12 @@ export async function markdownToDocx(
           alignment: isTitle ? AlignmentType.CENTER : AlignmentType.LEFT,
           spacing: { before: isTitle ? 0 : 240, after: 100 },
           children: [
-            new TextRun({ text: h[2], bold: true, size, color: INK }),
+            new TextRun({
+              text: h[2],
+              bold: true,
+              size,
+              color: level <= 2 ? headingColor : INK,
+            }),
           ],
         })
       );
@@ -276,7 +326,7 @@ export async function markdownToDocx(
   }
 
   const doc = new Document({
-    creator: "Rainstream Technologies",
+    creator: brand?.appName || "Rainstream Technologies",
     title,
     styles: {
       default: { document: { run: { font: "Calibri", size: BODY_SIZE } } },
@@ -286,8 +336,8 @@ export async function markdownToDocx(
         properties: {
           page: { margin: { top: 1440, bottom: 1440, left: 1080, right: 1080 } },
         },
-        headers: { default: buildHeader() },
-        footers: { default: buildFooter() },
+        headers: { default: buildHeader(brand) },
+        footers: { default: buildFooter(brand) },
         children,
       },
     ],

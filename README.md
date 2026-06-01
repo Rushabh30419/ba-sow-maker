@@ -9,71 +9,102 @@ deliverables, one step at a time:
    client responsibilities, risks, acceptance criteria, failure workflows).
 3. **Milestones** — phased delivery plan with deliverables, exit criteria and estimates.
 
-Deliverables can be downloaded as **Word `.docx`** (per step or the full pack), and
-the generated text never contains em dashes.
-
-Every generation is grounded in the mindset of a *Senior BA + Product Owner +
-Solution Architect*: lead with business value, think in journeys, control scope,
-manage risk, and write measurable acceptance criteria.
+It now also includes **multi-user accounts**, a per-project **RAG knowledge base**
+(document upload + pgvector embeddings), and a **RAG-grounded chat** with multiple
+user-named contexts. Deliverables download as **Word `.docx`** (per step or full
+pack), branded with the user's logo and colors, and never contain em dashes.
 
 ## Features
 
-- **Multi-page UI** — Home, Projects, New Project, per-project overview, and a
-  dedicated page per wizard step, with a shared navbar.
-- **Step-by-step wizard** — generate each deliverable, click **Next** between steps.
-- **Selectable questions** — tick the technical questions you care about and copy
-  them (individually or in bulk).
-- **Word export** — download any deliverable, or the whole project pack, as `.docx`.
-- **Update & regenerate** — describe a change; the step is regenerated as a new
-  version while keeping everything still valid. Full version history is stored.
+- **Multi-user auth** — email + password (bcrypt) with signed JWT cookie sessions.
+  Every user has their own projects, settings, branding, documents and chats.
+- **Per-user AI instructions** — customize the system persona used for all
+  generation and chat. If you don't, a strong Senior-BA default is used.
+- **Branding** — upload a logo, set primary/secondary/accent colors and app name.
+  Applied across the UI (live) and to every exported `.docx`.
+- **RAG knowledge base** — upload PDF / DOCX / TXT / MD / CSV / JSON / HTML per
+  project. Text is extracted, chunked and embedded into **pgvector**. Generation
+  and chat retrieve the most relevant chunks to stay grounded.
+- **Chat with named contexts** — create any number of free-form contexts (call
+  them whatever you like). Each has its own message history and can have its own
+  uploaded documents. Answers cite the source documents.
+- **Step-by-step deliverables** — generate Questions, SOW and Milestones; regenerate
+  with a clear loading state; full version history per step.
+- **Word export** — any deliverable or the whole pack, branded, as `.docx`.
+- **Rich text editor** — TipTap WYSIWYG for the project brief and requirements.
 - **Pluggable AI providers** — z.ai, MiniMax, DeepSeek, OpenRouter, Groq, OpenAI,
-  Anthropic. A provider appears in the UI only when its API key is set in env.
-- **Customizable branding & SOW format** — change the logo, app name and the SOW
-  template; defaults preserve the original structure.
-- **MySQL persistence via Prisma** — projects, steps and version history.
+  Anthropic. A provider appears only when its API key is set in env.
+- **PostgreSQL + pgvector via Prisma** — users, projects, steps, versions,
+  documents, chunks, chat contexts and messages.
 
 ## Stack
 
-Next.js 14 (App Router, TypeScript) · Tailwind CSS · Prisma · MySQL.
+Next.js 14 (App Router, TypeScript) · Tailwind CSS · Prisma · PostgreSQL + pgvector ·
+jose (JWT) · bcryptjs · TipTap · Docker.
 
-## Setup
+## Quick start (Docker — recommended)
+
+The bundled `docker-compose.yml` runs Postgres (with pgvector) and the app.
 
 ```bash
-# 1. Install
-npm install
-
-# 2. Configure env
-cp .env.example .env.local
-#   - set DATABASE_URL (mysql://user:pass@host:3306/ba_sow_maker)
-#   - set at least one provider API key, e.g. ZAI_API_KEY=...
-
-# 3. Create the database first (Prisma won't create the MySQL schema/db itself):
-#    mysql -e "CREATE DATABASE ba_sow_maker CHARACTER SET utf8mb4;"
-
-# 4. Push the Prisma schema to MySQL
-npm run db:push
-
-# 5. Run
-npm run dev      # http://localhost:3000
+cp .env.example .env            # set AUTH_SECRET + at least one provider key
+docker compose up -d --build    # db + app, schema pushed automatically
+# open http://localhost:3000  ->  register an account
 ```
+
+Just the database (and run the app on your host):
+
+```bash
+docker compose up -d db
+cp .env.example .env.local      # DATABASE_URL points at 127.0.0.1:5432
+npm install
+npm run db:push
+npm run dev                     # http://localhost:3000
+```
+
+## Manual setup (no Docker)
+
+```bash
+npm install
+cp .env.example .env.local
+#  - DATABASE_URL=postgresql://user:pass@host:5432/ba_sow_maker?schema=public
+#  - AUTH_SECRET=<long random string>
+#  - at least one provider API key, e.g. MINIMAX_API_KEY=...
+#  - the embeddings provider/model/dim (defaults: minimax / embo-01 / 1536)
+
+# Postgres must have pgvector available (CREATE EXTENSION is run by db push).
+npm run db:push
+npm run dev
+```
+
+## Embeddings (RAG)
+
+Embeddings use one of your configured providers (`EMBEDDINGS_PROVIDER`). MiniMax
+(`embo-01`, 1536-dim) is the default since it speaks a slightly different shape;
+OpenAI-compatible `/embeddings` is also supported. **`EMBEDDINGS_DIM` must match
+the `vector(N)` column** in `prisma/schema.prisma` (default `1536`); change both
+together if you switch to a model with a different dimension.
 
 ## Adding / changing providers
 
 Each provider is configured purely by env vars — no code change needed:
 
 ```
-ZAI_API_KEY=...            # makes z.ai appear in the UI
-ZAI_BASE_URL=https://api.z.ai/api/paas/v4
-ZAI_MODEL=glm-4.6
+MINIMAX_API_KEY=...
+MINIMAX_BASE_URL=https://api.minimax.io/v1
+MINIMAX_MODEL=MiniMax-M2.7
 ```
 
-All providers use the OpenAI-compatible `/chat/completions` API except Anthropic,
-which uses its native `/v1/messages` API. To add a brand-new provider, append it
-to the `REGISTRY` array in `src/lib/providers.ts`.
+To add a brand-new provider, append it to the `REGISTRY` array in
+`src/lib/providers.ts`.
 
 ## Data model (Prisma)
 
-- `Project` — name, client, requirements, selected provider/model, status.
-- `ProjectStep` — latest version of each step (`questions` | `sow` | `milestones`).
-- `StepVersion` — immutable history of every generation/regeneration + update note.
-- `AppSetting` — key/value (logo, app name, SOW format template).
+- `User` — account (email, bcrypt hash). Owns everything below.
+- `UserSetting` — per-user key/value: ai_instructions, branding colors, logo,
+  app name, SOW format. Falls back to defaults in `src/lib/settings.ts`.
+- `Project` — name, client, requirements (HTML), provider/model, status.
+- `ProjectStep` / `StepVersion` — latest + full history of each deliverable.
+- `Document` / `DocumentChunk` — uploaded files and their pgvector embeddings.
+- `ChatContext` / `ChatMessage` — named chat threads and their messages.
+- `AppSetting` — global key/value seeds.

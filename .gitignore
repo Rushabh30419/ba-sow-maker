@@ -11,3 +11,6 @@ next-env.d.ts
 
 # Editor / harness
 .claude/
+
+# TS build cache
+tsconfig.tsbuildinfo

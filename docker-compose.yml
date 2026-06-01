@@ -1,0 +1,88 @@
+# ── BA-SOW-MAKER local/production stack ──────────────────────────────────────
+# Postgres ships with the pgvector extension pre-installed (pgvector/pgvector).
+#
+#   docker compose up -d db          # just the database (run `npm run dev` on host)
+#   docker compose up -d --build     # full stack (db + app)
+#
+# On first boot the app container runs `prisma db push` to create the schema
+# and enable the vector/pgcrypto extensions (see docker-entrypoint).
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-basow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-basow}
+      POSTGRES_DB: ${POSTGRES_DB:-ba_sow_maker}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-basow} -d ${POSTGRES_DB:-ba_sow_maker}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Local embeddings model: HuggingFace Text Embeddings Inference serving
+  # BAAI/bge-m3 (1024-dim). First boot downloads the model into the hfcache
+  # volume (a few minutes). CPU image; swap to a GPU image + `deploy.resources`
+  # for acceleration. Exposes a native /embed endpoint on port 80.
+  embeddings:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.7
+    restart: unless-stopped
+    command: ["--model-id", "BAAI/bge-m3", "--auto-truncate"]
+    environment:
+      # hf-hub in this image needs the hub base URL set explicitly, otherwise
+      # downloads fail with "relative URL without a base".
+      HF_ENDPOINT: https://huggingface.co
+      HUGGINGFACE_HUB_CACHE: /data
+    ports:
+      - "${EMBEDDINGS_PORT:-8080}:80"
+    volumes:
+      - hfcache:/data
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      embeddings:
+        condition: service_started
+    environment:
+      # Inside the compose network the DB host is the service name `db`.
+      DATABASE_URL: postgresql://${POSTGRES_USER:-basow}:${POSTGRES_PASSWORD:-basow}@db:5432/${POSTGRES_DB:-ba_sow_maker}?schema=public
+      AUTH_SECRET: ${AUTH_SECRET:-change-me-in-production}
+      AI_MAX_TOKENS: ${AI_MAX_TOKENS:-16000}
+      # Embeddings (RAG): local bge-m3 via the `embeddings` service above.
+      EMBEDDINGS_PROVIDER: ${EMBEDDINGS_PROVIDER:-local}
+      EMBEDDINGS_BASE_URL: ${EMBEDDINGS_BASE_URL:-http://embeddings:80}
+      EMBEDDINGS_MODEL: ${EMBEDDINGS_MODEL:-BAAI/bge-m3}
+      EMBEDDINGS_DIM: ${EMBEDDINGS_DIM:-1024}
+      # AI providers (only the ones you set become available).
+      ZAI_API_KEY: ${ZAI_API_KEY:-}
+      ZAI_BASE_URL: ${ZAI_BASE_URL:-}
+      ZAI_MODEL: ${ZAI_MODEL:-}
+      MINIMAX_API_KEY: ${MINIMAX_API_KEY:-}
+      MINIMAX_BASE_URL: ${MINIMAX_BASE_URL:-}
+      MINIMAX_MODEL: ${MINIMAX_MODEL:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      NEXT_PUBLIC_APP_NAME: ${NEXT_PUBLIC_APP_NAME:-BA SOW Maker}
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    volumes:
+      - uploads:/app/uploads
+    # Push schema (idempotent) then start the standalone server.
+    command: sh -c "node node_modules/prisma/build/index.js db push --skip-generate --accept-data-loss && node server.js"
+
+volumes:
+  pgdata:
+  uploads:
+  hfcache:

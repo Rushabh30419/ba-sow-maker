@@ -3,6 +3,12 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SpinnerInline } from "@/components/LoadingSpinner";
+import RichTextEditor from "@/components/RichTextEditor";
+
+// TipTap emits "<p></p>" for empty content; treat tag-only content as empty.
+function hasText(html: string): boolean {
+  return html.replace(/<[^>]+>/g, "").replace(/&nbsp;/gi, " ").trim().length > 0;
+}
 
 interface Provider {
   key: string;
@@ -35,7 +41,7 @@ export default function NewProjectPage() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
-    if (!name.trim() || !requirements.trim()) {
+    if (!name.trim() || !hasText(requirements)) {
       setError("Project name and requirements are required.");
       return;
     }
@@ -67,7 +73,7 @@ export default function NewProjectPage() {
           </a>
 
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-            <div className="bg-gradient-to-r from-violet-600 via-purple-600 to-indigo-600 px-6 py-5">
+            <div className="brand-gradient px-6 py-5">
               <h1 className="text-2xl font-bold text-white">
                 <i className="fa-solid fa-plus mr-2"></i>New Project
               </h1>
@@ -118,10 +124,10 @@ export default function NewProjectPage() {
                 <span className="mb-1.5 block text-sm font-semibold text-slate-700">
                   Project requirements / brief *
                 </span>
-                <textarea
-                  className="h-52 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-violet-500 focus:ring-2 focus:ring-violet-200 focus:outline-none transition resize-none"
+                <RichTextEditor
                   value={requirements}
-                  onChange={(e) => setRequirements(e.target.value)}
+                  onChange={setRequirements}
+                  minHeight="13rem"
                   placeholder="Paste everything: goals, features, integrations, tech stack, constraints…"
                 />
               </label>
@@ -161,7 +167,7 @@ export default function NewProjectPage() {
               <button
                 type="submit"
                 disabled={creating || providers.length === 0}
-                className="w-full rounded-lg bg-gradient-to-r from-violet-600 to-purple-600 px-5 py-3 text-sm font-bold text-white hover:shadow-lg transition-all disabled:opacity-50"
+                className="brand-btn w-full rounded-lg px-5 py-3 text-sm font-bold"
               >
                 {creating ? (
                   <span className="inline-flex items-center gap-2">

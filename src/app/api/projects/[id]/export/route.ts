@@ -1,7 +1,9 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { markdownToDocx } from "@/lib/docx";
+import { markdownToDocx, decodeDataUrl, type DocxBrand } from "@/lib/docx";
 import { STEPS, isValidStep } from "@/lib/steps";
+import { requireUserId } from "@/lib/auth";
+import { getUserSettings } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -14,13 +16,29 @@ const STEP_TITLES: Record<string, string> = {
 // GET /api/projects/[id]/export?step=sow   -> one deliverable as .docx
 // GET /api/projects/[id]/export?step=all   -> all deliverables combined as .docx
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
+  let userId: string;
+  try {
+    userId = await requireUserId();
+  } catch {
+    return new Response("Unauthorized", { status: 401 });
+  }
   const step = req.nextUrl.searchParams.get("step") || "all";
 
-  const project = await prisma.project.findUnique({
-    where: { id: params.id },
+  const project = await prisma.project.findFirst({
+    where: { id: params.id, userId },
     include: { steps: true },
   });
   if (!project) return new Response("not found", { status: 404 });
+
+  // Per-user branding for the exported document.
+  const settings = await getUserSettings(userId);
+  const logo = decodeDataUrl(settings.logo_url);
+  const brand: DocxBrand = {
+    appName: settings.app_name,
+    primaryColor: settings.brand_primary,
+    logo: logo?.buffer ?? null,
+    logoType: logo?.type,
+  };
 
   const byKey: Record<string, string> = {};
   project.steps.forEach((s) => {
@@ -50,7 +68,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     markdown = byKey[step];
   }
 
-  const buffer = await markdownToDocx(title, markdown);
+  const buffer = await markdownToDocx(title, markdown, brand);
   const body = new Uint8Array(buffer);
   const filename = `${title}.docx`.replace(/[^\w.\- ]+/g, "").replace(/\s+/g, "_");
 

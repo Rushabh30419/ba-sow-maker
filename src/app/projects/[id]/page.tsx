@@ -4,6 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { SpinnerInline, PageLoader } from "@/components/LoadingSpinner";
 import Markdown from "@/components/Markdown";
 import QuestionsView from "@/components/QuestionsView";
+import ChatPanel from "@/components/ChatPanel";
+import DocumentsPanel from "@/components/DocumentsPanel";
+import RichTextEditor from "@/components/RichTextEditor";
 
 interface Step {
   stepKey: string;
@@ -41,9 +44,13 @@ const TABS = [
   { key: "questions", label: "Questions", icon: "fa-solid fa-circle-question", gradient: "from-pink-500 to-rose-500" },
   { key: "sow", label: "SOW", icon: "fa-solid fa-file-contract", gradient: "from-cyan-500 to-blue-500" },
   { key: "milestones", label: "Milestones", icon: "fa-solid fa-bullseye", gradient: "from-emerald-500 to-teal-500" },
+  { key: "documents", label: "Documents", icon: "fa-solid fa-folder-tree", gradient: "from-indigo-500 to-violet-500" },
+  { key: "chat", label: "Chat", icon: "fa-solid fa-comments", gradient: "from-fuchsia-500 to-pink-500" },
   { key: "export", label: "Export", icon: "fa-solid fa-download", gradient: "from-amber-500 to-orange-500" },
-  { key: "chat", label: "Chat", icon: "fa-solid fa-comments", gradient: "from-slate-400 to-slate-500" },
 ] as const;
+
+// Tabs that are not AI-generated deliverables.
+const NON_STEP_TABS = ["export", "chat", "documents"];
 
 type TabKey = (typeof TABS)[number]["key"];
 
@@ -55,6 +62,8 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<TabKey>("questions");
   const [busy, setBusy] = useState(false);
+  // Which action is currently running, so only the clicked button shows a spinner.
+  const [busyAction, setBusyAction] = useState<"" | "generate" | "regenerate" | "update">("");
   const [error, setError] = useState("");
   const [updateNote, setUpdateNote] = useState("");
   const [copied, setCopied] = useState("");
@@ -107,9 +116,13 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
     setTimeout(() => setFlash(""), 1500);
   }
 
-  async function generate(withUpdate: boolean) {
+  async function generate(
+    withUpdate: boolean,
+    action: "generate" | "regenerate" | "update" = withUpdate ? "update" : "generate"
+  ) {
     setError("");
     setBusy(true);
+    setBusyAction(action);
     try {
       const res = await fetch(`/api/projects/${id}/generate`, {
         method: "POST",
@@ -128,6 +141,7 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
       setError(err instanceof Error ? err.message : "Generation failed");
     } finally {
       setBusy(false);
+      setBusyAction("");
     }
   }
 
@@ -149,7 +163,6 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
   }
 
   function handleTabChange(tab: TabKey) {
-    if (tab === "chat") return;
     setActiveTab(tab);
     setError("");
     setUpdateNote("");
@@ -243,25 +256,35 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
           </div>
           {editing ? (
             <div className="space-y-2">
-              <textarea
-                className="h-32 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm resize-none focus:border-violet-500 focus:outline-none"
+              <RichTextEditor
                 value={reqDraft}
-                onChange={(e) => setReqDraft(e.target.value)}
+                onChange={setReqDraft}
+                placeholder="Paste or write the project brief..."
+                minHeight="9rem"
               />
               <button
                 onClick={async () => {
                   await patch({ requirements: reqDraft });
                   setEditing(false);
                 }}
-                className="rounded-lg bg-gradient-to-r from-violet-600 to-purple-600 px-4 py-1.5 text-xs font-bold text-white"
+                className="brand-btn rounded-lg px-4 py-1.5 text-xs font-bold"
               >
                 <i className="fa-solid fa-floppy-disk mr-1"></i> Save
               </button>
             </div>
+          ) : project.requirements ? (
+            /^\s*<[a-z]/i.test(project.requirements) ? (
+              <div
+                className="prose-doc text-xs max-h-28 overflow-y-auto"
+                dangerouslySetInnerHTML={{ __html: project.requirements }}
+              />
+            ) : (
+              <p className="text-xs text-slate-600 leading-relaxed max-h-28 overflow-y-auto whitespace-pre-wrap">
+                {project.requirements}
+              </p>
+            )
           ) : (
-            <p className="text-xs text-slate-600 leading-relaxed max-h-28 overflow-y-auto whitespace-pre-wrap">
-              {project.requirements || "No brief added."}
-            </p>
+            <p className="text-xs text-slate-400">No brief added.</p>
           )}
         </div>
 
@@ -302,7 +325,7 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
             <i className="fa-solid fa-list-check mr-1"></i> Deliverables
           </h2>
           <div className="space-y-2">
-            {TABS.filter((t) => t.key !== "export" && t.key !== "chat").map((t) => {
+            {TABS.filter((t) => !NON_STEP_TABS.includes(t.key)).map((t) => {
               const done = !!stepMap[t.key]?.content;
               return (
                 <button
@@ -336,29 +359,19 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
         <div className="bg-white border-b border-slate-200 px-6">
           <div className="flex items-center gap-1">
             {TABS.map((t) => {
-              const isChat = t.key === "chat";
-              const isActive = activeTab === t.key;
-              const isExport = t.key === "export";
-              const visuallyActive = isActive || (isExport && activeTab === "export");
+              const visuallyActive = activeTab === t.key;
               return (
                 <button
                   key={t.key}
-                  onClick={() => handleTabChange(isChat ? activeTab : isExport ? "export" : t.key)}
+                  onClick={() => handleTabChange(t.key)}
                   className={`relative px-4 py-3 text-sm font-semibold transition-all ${
-                    visuallyActive
-                      ? "text-violet-700"
-                      : "text-slate-500 hover:text-slate-700"
-                  } ${isChat ? "opacity-50 cursor-not-allowed" : ""}`}
+                    visuallyActive ? "brand-text" : "text-slate-500 hover:text-slate-700"
+                  }`}
                 >
                   <i className={`${t.icon} mr-1.5`}></i>
                   {t.label}
-                  {isChat && (
-                    <span className="ml-1.5 text-[10px] bg-slate-200 text-slate-500 px-1.5 py-0.5 rounded-full font-bold">
-                      SOON
-                    </span>
-                  )}
                   {visuallyActive && (
-                    <div className="absolute bottom-0 left-2 right-2 h-0.5 bg-gradient-to-r from-violet-500 to-purple-500 rounded-full"></div>
+                    <div className="absolute bottom-0 left-2 right-2 h-0.5 brand-gradient rounded-full"></div>
                   )}
                 </button>
               );
@@ -442,8 +455,14 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
             </div>
           )}
 
+          {/* ---- DOCUMENTS TAB (RAG knowledge base) ---- */}
+          {activeTab === "documents" && <DocumentsPanel projectId={id} />}
+
+          {/* ---- CHAT TAB (RAG-grounded, multiple named contexts) ---- */}
+          {activeTab === "chat" && <ChatPanel projectId={id} />}
+
           {/* ---- CONTENT TABS (questions / sow / milestones) ---- */}
-          {activeTab !== "export" && activeTab !== "chat" && (
+          {!NON_STEP_TABS.includes(activeTab) && (
             <div className="max-w-3xl mx-auto">
               {/* Header with version */}
               <div className="flex items-center justify-between mb-4">
@@ -594,11 +613,19 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
                         <i className="fa-solid fa-file-arrow-down mr-1"></i> .docx
                       </a>
                       <button
-                        onClick={() => generate(false)}
+                        onClick={() => generate(false, "regenerate")}
                         disabled={busy}
                         className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition disabled:opacity-50"
                       >
-                        <i className="fa-solid fa-rotate mr-1"></i> Regenerate
+                        {busyAction === "regenerate" ? (
+                          <span className="inline-flex items-center gap-1.5">
+                            <SpinnerInline /> Regenerating...
+                          </span>
+                        ) : (
+                          <span>
+                            <i className="fa-solid fa-rotate mr-1"></i> Regenerate
+                          </span>
+                        )}
                       </button>
                       <span className="self-center text-xs text-emerald-600 font-medium anim-fade-in">
                         {copied}
@@ -606,7 +633,22 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
                     </div>
 
                     {/* Rendered content */}
-                    <div className="rounded-lg border border-slate-100 bg-slate-50 p-5">
+                    <div className="relative rounded-lg border border-slate-100 bg-slate-50 p-5">
+                      {(busyAction === "regenerate" || busyAction === "update") && (
+                        <div className="absolute inset-0 z-10 flex items-center justify-center rounded-lg bg-white/70 backdrop-blur-sm anim-fade-in">
+                          <div className="flex flex-col items-center gap-3 text-center">
+                            <div className="spinner-lg"></div>
+                            <p className="text-sm font-semibold text-violet-700">
+                              {busyAction === "update"
+                                ? "Applying your update..."
+                                : "Regenerating this deliverable..."}
+                            </p>
+                            <p className="text-xs text-slate-500">
+                              The AI is rewriting the full document. This can take a moment.
+                            </p>
+                          </div>
+                        </div>
+                      )}
                       {selectedVersion !== null && versions.length > 0 ? (
                         <div>
                           <p className="text-xs font-bold text-violet-600 mb-3">
@@ -648,11 +690,11 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
                         placeholder="e.g. Client confirmed TradingView access is invite-only…"
                       />
                       <button
-                        onClick={() => generate(true)}
+                        onClick={() => generate(true, "update")}
                         disabled={busy || !updateNote.trim()}
                         className="rounded-lg bg-gradient-to-r from-violet-600 to-purple-600 px-5 py-2 text-xs font-bold text-white hover:shadow-lg transition-all disabled:opacity-50"
                       >
-                        {busy ? (
+                        {busyAction === "update" ? (
                           <span className="inline-flex items-center gap-2">
                             <SpinnerInline /> Updating...
                           </span>
@@ -669,22 +711,6 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
             </div>
           )}
 
-          {/* ---- CHAT TAB (coming soon) ---- */}
-          {activeTab === "chat" && (
-            <div className="flex flex-col items-center justify-center min-h-[50vh] anim-fade-in">
-              <div className="text-6xl text-slate-300 mb-4">
-                <i className="fa-solid fa-comments"></i>
-              </div>
-              <h2 className="text-xl font-bold text-slate-700 mb-2">Project Chat</h2>
-              <p className="text-sm text-slate-500 mb-4 text-center max-w-md">
-                Chat with your project data, ask questions about your SOW, get AI-powered
-                suggestions. Coming soon!
-              </p>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-100 text-violet-700 text-xs font-bold px-4 py-1.5">
-                <i className="fa-solid fa-clock"></i> Coming Soon
-              </span>
-            </div>
-          )}
         </div>
       </section>
     </main>

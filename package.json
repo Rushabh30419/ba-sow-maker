@@ -2,7 +2,7 @@
   "name": "ba-sow-maker",
   "version": "1.0.0",
   "private": true,
-  "description": "BA Assistant — generates Senior-BA-grade Client Questions, SOW and Milestones from project requirements, with pluggable AI providers and MySQL persistence.",
+  "description": "BA Assistant — generates Senior-BA-grade Client Questions, SOW and Milestones from project requirements, with multi-user auth, per-project RAG (pgvector), chat, pluggable AI providers and PostgreSQL persistence.",
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && next build",
@@ -12,20 +12,36 @@
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
     "db:migrate": "prisma migrate dev --name init",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "docker:up": "docker compose up -d --build",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f",
+    "docker:services": "docker compose up -d db embeddings"
   },
   "dependencies": {
     "@fortawesome/fontawesome-free": "^7.2.0",
     "@prisma/client": "^5.22.0",
+    "@tiptap/extension-placeholder": "^2.10.3",
+    "@tiptap/pm": "^2.10.3",
+    "@tiptap/react": "^2.10.3",
+    "@tiptap/starter-kit": "^2.10.3",
+    "bcryptjs": "^2.4.3",
     "docx": "^9.7.1",
+    "jose": "^5.9.6",
+    "mammoth": "^1.8.0",
     "next": "^14.2.35",
+    "pdf-parse": "^1.1.1",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "turndown": "^7.2.0"
   },
   "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
     "@types/node": "^20.14.0",
+    "@types/pdf-parse": "^1.1.4",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
+    "@types/turndown": "^5.0.5",
     "autoprefixer": "^10.4.20",
     "postcss": "^8.4.47",
     "prisma": "^5.22.0",

@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, serialize } from "@/lib/prisma";
 import { complete } from "@/lib/ai";
-import { buildStepMessages, DEFAULT_SOW_FORMAT } from "@/lib/prompts";
+import { buildStepMessages } from "@/lib/prompts";
 import { isValidStep } from "@/lib/steps";
+import { requireUserId, UnauthorizedError } from "@/lib/auth";
+import { getUserSettings } from "@/lib/settings";
+import { retrieve, formatContext } from "@/lib/rag";
+import { stripHtml } from "@/lib/extract";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -11,12 +15,27 @@ interface Ctx {
   params: { id: string };
 }
 
+// Requirements may now contain HTML (from the rich text editor). Convert to
+// plain text for the prompt so the model is not distracted by markup.
+function asPlain(s?: string | null): string {
+  if (!s) return "";
+  return /<[a-z][\s\S]*>/i.test(s) ? stripHtml(s) : s;
+}
+
 // Generate (or regenerate with an update note) a single wizard step.
 export async function POST(req: NextRequest, { params }: Ctx) {
+  let userId: string;
+  try {
+    userId = await requireUserId();
+  } catch (e) {
+    if (e instanceof UnauthorizedError)
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    throw e;
+  }
+
   const body = await req.json().catch(() => ({}));
   const stepKey = String(body.stepKey || "");
   const updateNote = body.updateNote ? String(body.updateNote).trim() : "";
-  // Optional: number of milestones to fit everything into (else model decides).
   const milestoneCount =
     Number.isFinite(Number(body.milestoneCount)) && Number(body.milestoneCount) > 0
       ? Math.min(20, Math.floor(Number(body.milestoneCount)))
@@ -26,37 +45,39 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     return NextResponse.json({ error: "invalid stepKey" }, { status: 400 });
   }
 
-  const project = await prisma.project.findUnique({ where: { id: params.id } });
+  const project = await prisma.project.findFirst({
+    where: { id: params.id, userId },
+  });
   if (!project) {
     return NextResponse.json({ error: "project not found" }, { status: 404 });
   }
-  if (!project.requirements?.trim()) {
+  if (!asPlain(project.requirements).trim()) {
     return NextResponse.json(
       { error: "Add project requirements before generating." },
       { status: 400 }
     );
   }
 
-  // Provider/model: allow a one-off override in the request, else project default.
   const providerKey = String(body.provider || project.provider || "");
   const modelOverride = body.model ? String(body.model) : project.model;
   if (!providerKey) {
-    return NextResponse.json(
-      { error: "No AI provider selected." },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: "No AI provider selected." }, { status: 400 });
   }
 
-  // Pull the (editable) SOW format template from settings for the SOW step.
-  let sowFormat = DEFAULT_SOW_FORMAT;
-  if (stepKey === "sow") {
-    const setting = await prisma.appSetting.findUnique({
-      where: { key: "sow_format" },
-    });
-    if (setting?.value?.trim()) sowFormat = setting.value;
+  // Per-user customisation: AI persona + SOW format (each falls back to a default).
+  const settings = await getUserSettings(userId);
+
+  // RAG: pull the most relevant chunks from this project's uploaded documents.
+  const requirementsText = asPlain(project.requirements);
+  let ragContext = "";
+  try {
+    const query = `${project.name}\n${updateNote || requirementsText}`.slice(0, 2000);
+    const chunks = await retrieve(query, project.id, { limit: 6 });
+    ragContext = formatContext(chunks);
+  } catch {
+    ragContext = ""; // never block generation on RAG failure
   }
 
-  // Existing step (for versioning + revision context).
   const existing = await prisma.projectStep.findUnique({
     where: { projectId_stepKey: { projectId: project.id, stepKey } },
   });
@@ -66,10 +87,12 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     {
       name: project.name,
       clientName: project.clientName,
-      requirements: project.requirements,
+      requirements: requirementsText,
     },
     {
-      sowFormat,
+      sowFormat: settings.sow_format,
+      aiInstructions: settings.ai_instructions,
+      ragContext,
       updateNote: updateNote || undefined,
       previousContent: updateNote ? existing?.content || undefined : undefined,
       milestoneCount,
@@ -88,7 +111,6 @@ export async function POST(req: NextRequest, { params }: Ctx) {
 
   const nextVersion = existing ? existing.version + 1 : 1;
 
-  // Upsert the latest-version row.
   const step = await prisma.projectStep.upsert({
     where: { projectId_stepKey: { projectId: project.id, stepKey } },
     create: {
@@ -109,7 +131,6 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     },
   });
 
-  // Append to the immutable version history.
   await prisma.stepVersion.create({
     data: {
       projectId: project.id,
@@ -122,7 +143,6 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     },
   });
 
-  // Keep project status moving forward.
   await prisma.project.update({
     where: { id: project.id },
     data: { status: "in_progress" },
@@ -133,10 +153,20 @@ export async function POST(req: NextRequest, { params }: Ctx) {
 
 // History of versions for a step: /generate?stepKey=sow
 export async function GET(req: NextRequest, { params }: Ctx) {
+  let userId: string;
+  try {
+    userId = await requireUserId();
+  } catch {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
   const stepKey = req.nextUrl.searchParams.get("stepKey") || "";
   if (!isValidStep(stepKey)) {
     return NextResponse.json({ error: "invalid stepKey" }, { status: 400 });
   }
+  // Ensure the project belongs to the user.
+  const project = await prisma.project.findFirst({ where: { id: params.id, userId } });
+  if (!project) return NextResponse.json({ error: "project not found" }, { status: 404 });
+
   const versions = await prisma.stepVersion.findMany({
     where: { projectId: params.id, stepKey },
     orderBy: { version: "desc" },
