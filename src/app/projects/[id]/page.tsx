@@ -1,11 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { SpinnerInline, PageLoader } from "@/components/LoadingSpinner";
+import Markdown from "@/components/Markdown";
+import QuestionsView from "@/components/QuestionsView";
 
 interface Step {
   stepKey: string;
   content: string | null;
   version: number;
+  provider: string | null;
+  model: string | null;
   updatedAt: string;
 }
 interface Project {
@@ -23,21 +28,44 @@ interface Provider {
   label: string;
   model: string;
 }
+interface Version {
+  version: number;
+  content: string | null;
+  updateNote: string | null;
+  provider: string | null;
+  model: string | null;
+  createdAt: string;
+}
 
-const STEP_META = [
-  { key: "questions", label: "Technical Questions", n: 1 },
-  { key: "sow", label: "Statement of Work", n: 2 },
-  { key: "milestones", label: "Milestones", n: 3 },
-];
+const TABS = [
+  { key: "questions", label: "Questions", icon: "fa-solid fa-circle-question", gradient: "from-pink-500 to-rose-500" },
+  { key: "sow", label: "SOW", icon: "fa-solid fa-file-contract", gradient: "from-cyan-500 to-blue-500" },
+  { key: "milestones", label: "Milestones", icon: "fa-solid fa-bullseye", gradient: "from-emerald-500 to-teal-500" },
+  { key: "export", label: "Export", icon: "fa-solid fa-download", gradient: "from-amber-500 to-orange-500" },
+  { key: "chat", label: "Chat", icon: "fa-solid fa-comments", gradient: "from-slate-400 to-slate-500" },
+] as const;
 
-export default function ProjectOverview({ params }: { params: { id: string } }) {
+type TabKey = (typeof TABS)[number]["key"];
+
+export default function ProjectDetail({ params }: { params: { id: string } }) {
   const { id } = params;
   const [project, setProject] = useState<Project | null>(null);
   const [providers, setProviders] = useState<Provider[]>([]);
+  const [notFound, setNotFound] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<TabKey>("questions");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [updateNote, setUpdateNote] = useState("");
+  const [copied, setCopied] = useState("");
   const [editing, setEditing] = useState(false);
   const [reqDraft, setReqDraft] = useState("");
   const [flash, setFlash] = useState("");
-  const [notFound, setNotFound] = useState(false);
+  const [showVersions, setShowVersions] = useState(false);
+  const [versions, setVersions] = useState<Version[]>([]);
+  const [selectedVersion, setSelectedVersion] = useState<number | null>(null);
+  const [msMode, setMsMode] = useState<"auto" | "fixed">("auto");
+  const [msNum, setMsNum] = useState(6);
 
   const reload = useCallback(async () => {
     const res = await fetch(`/api/projects/${id}`);
@@ -48,7 +76,7 @@ export default function ProjectOverview({ params }: { params: { id: string } }) 
   }, [id]);
 
   useEffect(() => {
-    reload();
+    reload().finally(() => setLoading(false));
     fetch("/api/providers")
       .then((r) => r.json())
       .then((d) => setProviders(d.providers || []));
@@ -60,103 +88,196 @@ export default function ProjectOverview({ params }: { params: { id: string } }) 
     return m;
   }, [project]);
 
-  async function patch(p: Record<string, unknown>) {
+  useEffect(() => {
+    if (!project) return;
+    const lastGenerated = ["questions", "sow", "milestones"].find(
+      (k) => stepMap[k]?.content
+    );
+    if (lastGenerated) setActiveTab(lastGenerated as TabKey);
+  }, [project, stepMap]);
+
+  async function patch(data: Record<string, unknown>) {
     await fetch(`/api/projects/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(p),
+      body: JSON.stringify(data),
     });
     await reload();
     setFlash("Saved");
     setTimeout(() => setFlash(""), 1500);
   }
 
+  async function generate(withUpdate: boolean) {
+    setError("");
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/projects/${id}/generate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          stepKey: activeTab,
+          updateNote: withUpdate ? updateNote : undefined,
+          milestoneCount: activeTab === "milestones" && msMode === "fixed" ? msNum : undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Generation failed");
+      setUpdateNote("");
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Generation failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function loadVersions() {
+    const res = await fetch(`/api/projects/${id}/generate?stepKey=${activeTab}`);
+    if (res.ok) {
+      const d = await res.json();
+      setVersions(d.versions || []);
+    }
+  }
+
+  function copyRaw() {
+    const step = stepMap[activeTab];
+    if (step?.content)
+      navigator.clipboard.writeText(step.content).then(() => {
+        setCopied("Copied!");
+        setTimeout(() => setCopied(""), 1500);
+      });
+  }
+
+  function handleTabChange(tab: TabKey) {
+    if (tab === "chat") return;
+    setActiveTab(tab);
+    setError("");
+    setUpdateNote("");
+    setShowVersions(false);
+    setSelectedVersion(null);
+  }
+
+  const currentStep = stepMap[activeTab];
+  const generatedCount = project?.steps.filter((s) => s.content).length || 0;
+
   if (notFound)
     return (
-      <main className="mx-auto max-w-3xl px-5 py-12">
-        <p className="text-red-600">Project not found.</p>
-        <a href="/projects" className="text-sm text-brand hover:underline">
-          ← Projects
-        </a>
+      <main className="w-full min-h-screen bg-slate-100 flex items-center justify-center">
+        <div className="text-center">
+          <i className="fa-solid fa-circle-exclamation text-red-400 text-4xl mb-4"></i>
+          <p className="text-red-600 font-semibold text-lg mb-4">Project not found.</p>
+          <a href="/projects" className="text-sm text-violet-600 hover:underline">
+            <i className="fa-solid fa-arrow-left mr-1"></i> Back to Projects
+          </a>
+        </div>
       </main>
     );
-  if (!project)
-    return <main className="mx-auto max-w-5xl px-5 py-12 text-slate-500">Loading…</main>;
 
-  const generatedCount = project.steps.filter((s) => s.content).length;
+  if (loading || !project) return <PageLoader message="Loading project..." />;
 
   return (
-    <main className="mx-auto max-w-5xl px-5 py-8">
-      <div className="mb-5 flex items-center justify-between">
-        <a href="/projects" className="text-sm text-brand hover:underline">
-          ← Projects
-        </a>
-        <span className="text-xs text-emerald-600">{flash}</span>
-      </div>
-
-      <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">{project.name}</h1>
-          <p className="text-sm text-slate-500">
-            {project.clientName || "No client"} · {generatedCount}/3 deliverables
-          </p>
-        </div>
-        {generatedCount > 0 && (
+    <main className="w-full h-screen bg-slate-100 flex overflow-hidden">
+      {/* ====== LEFT SIDEBAR 30% ====== */}
+      <aside className="w-[30%] min-w-[280px] max-w-[400px] bg-white border-r border-slate-200 flex flex-col overflow-y-auto">
+        {/* Back */}
+        <div className="px-5 pt-5">
           <a
-            href={`/api/projects/${id}/export?step=all`}
-            className="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-50"
+            href="/projects"
+            className="inline-flex items-center gap-1 text-sm text-violet-600 hover:text-violet-800 hover:underline"
           >
-            Download full pack (.docx)
+            <i className="fa-solid fa-arrow-left mr-1"></i> Projects
           </a>
-        )}
-      </header>
-
-      {/* Requirements + engine */}
-      <section className="mb-7 rounded-xl border border-slate-200 bg-white p-5">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
-            Brief and AI engine
-          </h2>
-          <button
-            onClick={() => setEditing((v) => !v)}
-            className="text-xs text-brand hover:underline"
-          >
-            {editing ? "Cancel" : "Edit brief"}
-          </button>
         </div>
 
-        {editing ? (
-          <div className="space-y-2">
-            <textarea
-              className="h-44 w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
-              value={reqDraft}
-              onChange={(e) => setReqDraft(e.target.value)}
-            />
+        {/* Project header */}
+        <div className="px-5 pt-4 pb-5 border-b border-slate-100">
+          <div className="flex items-center gap-3 mb-3">
+            <div className="h-12 w-12 rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center text-white font-bold text-lg shadow-lg shrink-0">
+              {project.name.charAt(0).toUpperCase()}
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-lg font-bold text-ink truncate">{project.name}</h1>
+              <p className="text-xs text-slate-500">
+                <i className="fa-solid fa-building mr-1"></i>
+                {project.clientName || "No client"}
+              </p>
+            </div>
+          </div>
+
+          {/* Progress */}
+          <div className="flex items-center gap-2 mb-1">
+            <span className="text-xs font-semibold text-slate-600">Progress</span>
+            <span className="text-xs text-violet-600 font-bold">{generatedCount}/3</span>
+          </div>
+          <div className="flex gap-1.5">
+            {["questions", "sow", "milestones"].map((k) => (
+              <div
+                key={k}
+                className={`h-2 flex-1 rounded-full ${
+                  stepMap[k]?.content
+                    ? "bg-gradient-to-r from-violet-500 to-purple-500"
+                    : "bg-slate-200"
+                }`}
+              ></div>
+            ))}
+          </div>
+          {flash && (
+            <p className="mt-2 text-xs text-emerald-600 font-medium anim-fade-in">
+              <i className="fa-solid fa-check mr-1"></i>{flash}
+            </p>
+          )}
+        </div>
+
+        {/* Brief */}
+        <div className="px-5 py-4 border-b border-slate-100">
+          <div className="flex items-center justify-between mb-2">
+            <h2 className="text-xs font-bold uppercase tracking-wide text-slate-500">
+              <i className="fa-solid fa-file-lines mr-1"></i> Brief
+            </h2>
             <button
-              onClick={async () => {
-                await patch({ requirements: reqDraft });
-                setEditing(false);
-              }}
-              className="rounded-md bg-brand px-4 py-1.5 text-xs font-medium text-white hover:bg-brand-dark"
+              onClick={() => setEditing((v) => !v)}
+              className="text-xs text-violet-600 hover:underline"
             >
-              Save brief
+              {editing ? "Cancel" : "Edit"}
             </button>
           </div>
-        ) : (
-          <p className="max-h-28 overflow-y-auto whitespace-pre-wrap text-sm text-slate-600">
-            {project.requirements || "-"}
-          </p>
-        )}
+          {editing ? (
+            <div className="space-y-2">
+              <textarea
+                className="h-32 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm resize-none focus:border-violet-500 focus:outline-none"
+                value={reqDraft}
+                onChange={(e) => setReqDraft(e.target.value)}
+              />
+              <button
+                onClick={async () => {
+                  await patch({ requirements: reqDraft });
+                  setEditing(false);
+                }}
+                className="rounded-lg bg-gradient-to-r from-violet-600 to-purple-600 px-4 py-1.5 text-xs font-bold text-white"
+              >
+                <i className="fa-solid fa-floppy-disk mr-1"></i> Save
+              </button>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-600 leading-relaxed max-h-28 overflow-y-auto whitespace-pre-wrap">
+              {project.requirements || "No brief added."}
+            </p>
+          )}
+        </div>
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <label className="block">
-            <span className="mb-1 block text-xs font-medium text-slate-500">Provider</span>
+        {/* AI Engine */}
+        <div className="px-5 py-4 border-b border-slate-100">
+          <h2 className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-3">
+            <i className="fa-solid fa-microchip mr-1"></i> AI Engine
+          </h2>
+          <label className="block mb-2">
+            <span className="text-xs text-slate-500">Provider</span>
             <select
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+              className="mt-0.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-violet-500 focus:outline-none"
               value={project.provider || ""}
               onChange={(e) => patch({ provider: e.target.value })}
             >
-              {providers.length === 0 && <option value="">none configured</option>}
+              {providers.length === 0 && <option value="">none</option>}
               {providers.map((p) => (
                 <option key={p.key} value={p.key}>
                   {p.label} ({p.model})
@@ -165,65 +286,407 @@ export default function ProjectOverview({ params }: { params: { id: string } }) 
             </select>
           </label>
           <label className="block">
-            <span className="mb-1 block text-xs font-medium text-slate-500">
-              Model override (optional)
-            </span>
+            <span className="text-xs text-slate-500">Model override</span>
             <input
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+              className="mt-0.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-violet-500 focus:outline-none"
               defaultValue={project.model || ""}
               onBlur={(e) => patch({ model: e.target.value || null })}
-              placeholder="provider default"
+              placeholder="default"
             />
           </label>
         </div>
-      </section>
 
-      {/* Deliverable cards */}
-      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">
-        Deliverables
-      </h2>
-      <div className="grid gap-4 sm:grid-cols-3">
-        {STEP_META.map((s) => {
-          const done = !!stepMap[s.key]?.content;
-          return (
-            <a
-              key={s.key}
-              href={`/projects/${id}/${s.key}`}
-              className={`flex flex-col rounded-xl border bg-white p-5 transition hover:shadow-sm ${
-                done ? "border-emerald-200" : "border-slate-200 hover:border-brand"
-              }`}
-            >
-              <div className="mb-3 flex items-center justify-between">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand text-sm font-bold text-white">
-                  {s.n}
+        {/* Deliverables summary */}
+        <div className="px-5 py-4 flex-1">
+          <h2 className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-3">
+            <i className="fa-solid fa-list-check mr-1"></i> Deliverables
+          </h2>
+          <div className="space-y-2">
+            {TABS.filter((t) => t.key !== "export" && t.key !== "chat").map((t) => {
+              const done = !!stepMap[t.key]?.content;
+              return (
+                <button
+                  key={t.key}
+                  onClick={() => handleTabChange(t.key)}
+                  className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-all ${
+                    activeTab === t.key
+                      ? "bg-violet-50 border border-violet-200 text-violet-700"
+                      : "hover:bg-slate-50 text-slate-600"
+                  }`}
+                >
+                  <i className={`${t.icon} text-base w-5 text-center`}></i>
+                  <span className="flex-1 text-left">{t.label}</span>
+                  {done ? (
+                    <span className="text-xs text-emerald-600 font-bold">
+                      v{stepMap[t.key].version} <i className="fa-solid fa-check text-[10px]"></i>
+                    </span>
+                  ) : (
+                    <span className="text-xs text-slate-400">—</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </aside>
+
+      {/* ====== RIGHT MAIN 70% ====== */}
+      <section className="flex-1 flex flex-col overflow-hidden">
+        {/* Tab bar */}
+        <div className="bg-white border-b border-slate-200 px-6">
+          <div className="flex items-center gap-1">
+            {TABS.map((t) => {
+              const isChat = t.key === "chat";
+              const isActive = activeTab === t.key;
+              const isExport = t.key === "export";
+              const visuallyActive = isActive || (isExport && activeTab === "export");
+              return (
+                <button
+                  key={t.key}
+                  onClick={() => handleTabChange(isChat ? activeTab : isExport ? "export" : t.key)}
+                  className={`relative px-4 py-3 text-sm font-semibold transition-all ${
+                    visuallyActive
+                      ? "text-violet-700"
+                      : "text-slate-500 hover:text-slate-700"
+                  } ${isChat ? "opacity-50 cursor-not-allowed" : ""}`}
+                >
+                  <i className={`${t.icon} mr-1.5`}></i>
+                  {t.label}
+                  {isChat && (
+                    <span className="ml-1.5 text-[10px] bg-slate-200 text-slate-500 px-1.5 py-0.5 rounded-full font-bold">
+                      SOON
+                    </span>
+                  )}
+                  {visuallyActive && (
+                    <div className="absolute bottom-0 left-2 right-2 h-0.5 bg-gradient-to-r from-violet-500 to-purple-500 rounded-full"></div>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Tab content */}
+        <div className="flex-1 overflow-y-auto p-6">
+          {error && (
+            <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 anim-fade-in">
+              <i className="fa-solid fa-circle-exclamation mr-2"></i>{error}
+            </div>
+          )}
+
+          {/* ---- EXPORT TAB ---- */}
+          {activeTab === "export" && (
+            <div className="max-w-2xl mx-auto anim-fade-in">
+              <h2 className="text-xl font-bold text-ink mb-2">
+                <i className="fa-solid fa-download mr-2 text-violet-500"></i>
+                Export Deliverables
+              </h2>
+              <p className="text-sm text-slate-500 mb-6">
+                Download your generated documents as .docx files.
+              </p>
+              <div className="space-y-3">
+                <a
+                  href={`/api/projects/${id}/export?step=all`}
+                  className={`flex items-center gap-4 rounded-xl border bg-white p-5 hover:shadow-md transition-all ${
+                    generatedCount > 0
+                      ? "border-slate-200 hover:border-violet-300"
+                      : "border-slate-100 opacity-50 pointer-events-none"
+                  }`}
+                >
+                  <div className="h-12 w-12 rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center text-white text-lg shadow">
+                    <i className="fa-solid fa-box-archive"></i>
+                  </div>
+                  <div className="flex-1">
+                    <h3 className="font-bold text-ink">Full Pack (all deliverables)</h3>
+                    <p className="text-xs text-slate-500">
+                      All {generatedCount} generated documents in one file
+                    </p>
+                  </div>
+                  <span className="text-sm font-bold text-violet-600">
+                    <i className="fa-solid fa-arrow-down mr-1"></i>Download
+                  </span>
+                </a>
+                {["questions", "sow", "milestones"].map((k) => {
+                  const tab = TABS.find((t) => t.key === k)!;
+                  const done = !!stepMap[k]?.content;
+                  return (
+                    <a
+                      key={k}
+                      href={done ? `/api/projects/${id}/export?step=${k}` : undefined}
+                      className={`flex items-center gap-4 rounded-xl border bg-white p-5 transition-all ${
+                        done
+                          ? "border-slate-200 hover:border-violet-300 hover:shadow-md"
+                          : "border-slate-100 opacity-50 pointer-events-none"
+                      }`}
+                    >
+                      <div
+                        className={`h-10 w-10 rounded-lg bg-gradient-to-br ${tab.gradient} flex items-center justify-center text-white shadow`}
+                      >
+                        <i className={tab.icon}></i>
+                      </div>
+                      <div className="flex-1">
+                        <h3 className="font-semibold text-ink">{tab.label}</h3>
+                        <p className="text-xs text-slate-500">
+                          {done ? `Version ${stepMap[k].version}` : "Not generated yet"}
+                        </p>
+                      </div>
+                      {done && (
+                        <span className="text-sm font-bold text-violet-600">
+                          <i className="fa-solid fa-arrow-down mr-1"></i>Download
+                        </span>
+                      )}
+                    </a>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* ---- CONTENT TABS (questions / sow / milestones) ---- */}
+          {activeTab !== "export" && activeTab !== "chat" && (
+            <div className="max-w-3xl mx-auto">
+              {/* Header with version */}
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <h2 className="text-xl font-bold text-ink">
+                    <i className={`${TABS.find((t) => t.key === activeTab)?.icon} mr-2 text-violet-500`}></i>
+                    {TABS.find((t) => t.key === activeTab)?.label}
+                  </h2>
+                  {currentStep && (
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      v{currentStep.version} · {currentStep.provider}/{currentStep.model}
+                    </p>
+                  )}
                 </div>
-                {done ? (
-                  <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">
-                    v{stepMap[s.key].version} ✓
-                  </span>
-                ) : (
-                  <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-500">
-                    Not started
-                  </span>
+                {currentStep?.content && (
+                  <button
+                    onClick={() => {
+                      setShowVersions((v) => !v);
+                      if (!showVersions) loadVersions();
+                    }}
+                    className="text-xs font-medium text-violet-600 hover:underline"
+                  >
+                    <i className="fa-solid fa-clock-rotate-left mr-1"></i>
+                    {showVersions ? "Hide versions" : `v${currentStep.version} — View history`}
+                  </button>
                 )}
               </div>
-              <h3 className="font-semibold">{s.label}</h3>
-              <p className="mt-1 text-xs text-slate-500">
-                {done ? "Open to view, update or export" : "Open to generate"}
-              </p>
-            </a>
-          );
-        })}
-      </div>
 
-      <div className="mt-8">
-        <a
-          href={`/projects/${id}/questions`}
-          className="rounded-md bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark"
-        >
-          Start the wizard →
-        </a>
-      </div>
+              {/* Version history panel */}
+              {showVersions && (
+                <div className="mb-4 rounded-xl border border-slate-200 bg-white p-4 anim-fade-in">
+                  <h3 className="text-sm font-bold text-slate-700 mb-3">
+                    <i className="fa-solid fa-clock-rotate-left mr-1"></i> Version History
+                  </h3>
+                  <div className="space-y-2 max-h-48 overflow-y-auto">
+                    {versions.map((v) => (
+                      <button
+                        key={v.version}
+                        onClick={() => setSelectedVersion(selectedVersion === v.version ? null : v.version)}
+                        className={`w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition ${
+                          selectedVersion === v.version
+                            ? "bg-violet-50 border border-violet-200"
+                            : "hover:bg-slate-50"
+                        }`}
+                      >
+                        <span className="font-bold text-violet-600">v{v.version}</span>
+                        <span className="flex-1 text-left text-slate-600 truncate text-xs">
+                          {v.updateNote || "Initial generation"}
+                        </span>
+                        <span className="text-xs text-slate-400">
+                          {new Date(v.createdAt).toLocaleString()}
+                        </span>
+                      </button>
+                    ))}
+                    {versions.length === 0 && (
+                      <p className="text-xs text-slate-400 text-center py-2">
+                        <SpinnerInline /> Loading versions...
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Milestone options */}
+              {activeTab === "milestones" && !currentStep?.content && (
+                <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                  <p className="text-sm font-bold text-slate-700 mb-2">
+                    <i className="fa-solid fa-sliders mr-1"></i> How many milestones?
+                  </p>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <label className="flex items-center gap-1.5 text-sm cursor-pointer">
+                      <input
+                        type="radio"
+                        name="msmode"
+                        checked={msMode === "auto"}
+                        onChange={() => setMsMode("auto")}
+                        className="accent-violet-600"
+                      />
+                      Auto
+                    </label>
+                    <label className="flex items-center gap-1.5 text-sm cursor-pointer">
+                      <input
+                        type="radio"
+                        name="msmode"
+                        checked={msMode === "fixed"}
+                        onChange={() => setMsMode("fixed")}
+                        className="accent-violet-600"
+                      />
+                      Specify
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={20}
+                      value={msNum}
+                      disabled={msMode !== "fixed"}
+                      onChange={(e) =>
+                        setMsNum(Math.max(1, Math.min(20, Number(e.target.value) || 1)))
+                      }
+                      className="w-16 rounded-lg border border-slate-300 px-2 py-1 text-sm disabled:bg-slate-100 disabled:text-slate-400"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Content area */}
+              <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+                {!currentStep?.content ? (
+                  <div className="p-12 text-center">
+                    <div className="text-5xl text-slate-300 mb-4">
+                      <i className={TABS.find((t) => t.key === activeTab)?.icon}></i>
+                    </div>
+                    <p className="text-lg font-semibold text-slate-700 mb-2">Not generated yet</p>
+                    <p className="text-sm text-slate-500 mb-6">
+                      Click below to generate this deliverable
+                    </p>
+                    <button
+                      onClick={() => generate(false)}
+                      disabled={busy}
+                      className="rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 px-8 py-3 text-sm font-bold text-white hover:shadow-lg transition-all disabled:opacity-50"
+                    >
+                      {busy ? (
+                        <span className="inline-flex items-center gap-2">
+                          <SpinnerInline /> Generating...
+                        </span>
+                      ) : (
+                        <span>
+                          <i className="fa-solid fa-wand-magic-sparkles mr-2"></i>
+                          Generate {TABS.find((t) => t.key === activeTab)?.label}
+                        </span>
+                      )}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="p-5">
+                    {/* Actions bar */}
+                    <div className="flex flex-wrap gap-2 mb-4">
+                      <button
+                        onClick={copyRaw}
+                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
+                      >
+                        <i className="fa-regular fa-copy mr-1"></i> Copy
+                      </button>
+                      <a
+                        href={`/api/projects/${id}/export?step=${activeTab}`}
+                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
+                      >
+                        <i className="fa-solid fa-file-arrow-down mr-1"></i> .docx
+                      </a>
+                      <button
+                        onClick={() => generate(false)}
+                        disabled={busy}
+                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition disabled:opacity-50"
+                      >
+                        <i className="fa-solid fa-rotate mr-1"></i> Regenerate
+                      </button>
+                      <span className="self-center text-xs text-emerald-600 font-medium anim-fade-in">
+                        {copied}
+                      </span>
+                    </div>
+
+                    {/* Rendered content */}
+                    <div className="rounded-lg border border-slate-100 bg-slate-50 p-5">
+                      {selectedVersion !== null && versions.length > 0 ? (
+                        <div>
+                          <p className="text-xs font-bold text-violet-600 mb-3">
+                            Viewing v{selectedVersion}
+                          </p>
+                          {activeTab === "questions" ? (
+                            <QuestionsView
+                              content={
+                                versions.find((v) => v.version === selectedVersion)?.content || ""
+                              }
+                            />
+                          ) : (
+                            <Markdown
+                              text={
+                                versions.find((v) => v.version === selectedVersion)?.content || ""
+                              }
+                            />
+                          )}
+                        </div>
+                      ) : activeTab === "questions" ? (
+                        <QuestionsView content={currentStep.content} />
+                      ) : (
+                        <Markdown text={currentStep.content} />
+                      )}
+                    </div>
+
+                    {/* Update section */}
+                    <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                      <h3 className="text-sm font-bold text-slate-700 mb-1">
+                        <i className="fa-solid fa-pen-to-square mr-1"></i> Update this step
+                      </h3>
+                      <p className="text-xs text-slate-500 mb-3">
+                        Describe what changed. A new version will be generated.
+                      </p>
+                      <textarea
+                        className="h-24 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm resize-none focus:border-violet-500 focus:outline-none mb-2"
+                        value={updateNote}
+                        onChange={(e) => setUpdateNote(e.target.value)}
+                        placeholder="e.g. Client confirmed TradingView access is invite-only…"
+                      />
+                      <button
+                        onClick={() => generate(true)}
+                        disabled={busy || !updateNote.trim()}
+                        className="rounded-lg bg-gradient-to-r from-violet-600 to-purple-600 px-5 py-2 text-xs font-bold text-white hover:shadow-lg transition-all disabled:opacity-50"
+                      >
+                        {busy ? (
+                          <span className="inline-flex items-center gap-2">
+                            <SpinnerInline /> Updating...
+                          </span>
+                        ) : (
+                          <span>
+                            <i className="fa-solid fa-arrow-rotate-right mr-1"></i> Update & regenerate
+                          </span>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* ---- CHAT TAB (coming soon) ---- */}
+          {activeTab === "chat" && (
+            <div className="flex flex-col items-center justify-center min-h-[50vh] anim-fade-in">
+              <div className="text-6xl text-slate-300 mb-4">
+                <i className="fa-solid fa-comments"></i>
+              </div>
+              <h2 className="text-xl font-bold text-slate-700 mb-2">Project Chat</h2>
+              <p className="text-sm text-slate-500 mb-4 text-center max-w-md">
+                Chat with your project data, ask questions about your SOW, get AI-powered
+                suggestions. Coming soon!
+              </p>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-100 text-violet-700 text-xs font-bold px-4 py-1.5">
+                <i className="fa-solid fa-clock"></i> Coming Soon
+              </span>
+            </div>
+          )}
+        </div>
+      </section>
     </main>
   );
 }

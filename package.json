@@ -15,6 +15,7 @@
     "db:studio": "prisma studio"
   },
   "dependencies": {
+    "@fortawesome/fontawesome-free": "^7.2.0",
     "@prisma/client": "^5.22.0",
     "docx": "^9.7.1",
     "next": "^14.2.35",

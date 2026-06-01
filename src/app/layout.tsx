@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import "@fortawesome/fontawesome-free/css/all.min.css";
 import "./globals.css";
 import Navbar from "@/components/Navbar";
 
@@ -16,9 +17,9 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <div className="min-h-screen">
+        <div className="min-h-screen flex flex-col">
           <Navbar />
-          {children}
+          <div className="flex-1">{children}</div>
         </div>
       </body>
     </html>

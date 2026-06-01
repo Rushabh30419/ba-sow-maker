@@ -12,10 +12,7 @@ const NAV = [
 
 export default function Navbar() {
   const pathname = usePathname();
-  const [brand, setBrand] = useState<{ app_name: string; logo_url: string }>({
-    app_name: "BA SOW Maker",
-    logo_url: "/logo.svg",
-  });
+  const [brand, setBrand] = useState({ app_name: "BA SOW Maker", logo_url: "/logo.svg" });
 
   useEffect(() => {
     fetch("/api/settings")
@@ -30,34 +27,40 @@ export default function Navbar() {
   }, []);
 
   return (
-    <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur">
-      <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3">
-        <a href="/" className="flex items-center gap-2.5">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={brand.logo_url} alt="" className="h-8 w-8 rounded-md object-contain" />
-          <span className="text-base font-semibold tracking-tight">{brand.app_name}</span>
-        </a>
-        <nav className="flex items-center gap-1">
-          {NAV.map((n) => {
-            const active =
-              n.href === "/"
-                ? pathname === "/"
-                : pathname.startsWith(n.href);
-            return (
-              <a
-                key={n.href}
-                href={n.href}
-                className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${
-                  active
-                    ? "bg-brand text-white"
-                    : "text-slate-600 hover:bg-slate-100"
-                }`}
-              >
-                {n.label}
-              </a>
-            );
-          })}
-        </nav>
+    <header className="sticky top-0 z-50 bg-gradient-to-r from-violet-600 via-purple-600 to-indigo-600 shadow-lg">
+      <div className="w-full px-4 sm:px-6 py-3">
+        <div className="flex items-center justify-between">
+          <a href="/" className="flex items-center gap-2.5 group">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={brand.logo_url}
+              alt=""
+              className="h-8 w-8 rounded-lg object-contain bg-white/20 p-1 group-hover:scale-110 transition-transform"
+            />
+            <span className="text-base font-bold text-white tracking-tight">
+              {brand.app_name}
+            </span>
+          </a>
+          <nav className="flex items-center gap-1">
+            {NAV.map((n) => {
+              const active =
+                n.href === "/" ? pathname === "/" : pathname.startsWith(n.href);
+              return (
+                <a
+                  key={n.href}
+                  href={n.href}
+                  className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-all ${
+                    active
+                      ? "bg-white text-violet-700 shadow"
+                      : "text-white/90 hover:bg-white/20"
+                  }`}
+                >
+                  {n.label}
+                </a>
+              );
+            })}
+          </nav>
+        </div>
       </div>
     </header>
   );

@@ -7,10 +7,70 @@
 }
 
 body {
-  @apply bg-slate-50 text-ink antialiased;
+  @apply bg-slate-100 text-ink antialiased;
 }
 
-/* Lightweight prose styling for rendered deliverables */
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slide-up {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+.anim-fade-in { animation: fade-in 0.4s ease-out; }
+.anim-slide-up { animation: slide-up 0.4s ease-out; }
+.anim-spin { animation: spin 0.8s linear infinite; }
+.anim-shimmer { animation: shimmer 1.5s infinite; background-size: 200% 100%; }
+.anim-pulse-dot { animation: pulse-dot 1.4s ease-in-out infinite; }
+
+.spinner-md {
+  width: 2rem; height: 2rem;
+  border: 3px solid #e2e8f0;
+  border-top-color: #6366f1;
+  border-radius: 9999px;
+  animation: spin 0.8s linear infinite;
+}
+
+.spinner-lg {
+  width: 2.5rem; height: 2.5rem;
+  border: 3px solid #e2e8f0;
+  border-top-color: #6366f1;
+  border-radius: 9999px;
+  animation: spin 0.8s linear infinite;
+}
+
+.spinner-sm {
+  width: 1.125rem; height: 1.125rem;
+  border: 2px solid #e2e8f0;
+  border-top-color: #6366f1;
+  border-radius: 9999px;
+  animation: spin 0.8s linear infinite;
+}
+
+.skeleton-bar {
+  @apply rounded bg-gradient-to-r from-slate-200 via-slate-100 to-slate-200;
+  animation: shimmer 1.5s infinite;
+  background-size: 200% 100%;
+}
+
+/* prose */
 .prose-doc h1 { @apply text-2xl font-bold mt-6 mb-3 text-ink; }
 .prose-doc h2 { @apply text-xl font-semibold mt-6 mb-2 text-ink; }
 .prose-doc h3 { @apply text-lg font-semibold mt-4 mb-2 text-slate-800; }
