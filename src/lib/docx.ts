@@ -71,7 +71,9 @@ export function decodeDataUrl(
 // Parse inline **bold** / `code` / *italic* into docx TextRuns.
 function inlineRuns(text: string, size = BODY_SIZE): TextRun[] {
   const runs: TextRun[] = [];
-  const re = /(\*\*[^*]+\*\*)|(`[^`]+`)|(\*[^*]+\*)|(_[^_]+_)/g;
+  // Underscore italics only at word boundaries so snake_case stays literal.
+  const re =
+    /(\*\*[^*]+\*\*)|(`[^`]+`)|(\*[^*\n]+\*)|((?<![A-Za-z0-9])_[^_\n]+_(?![A-Za-z0-9]))/g;
   let last = 0;
   let m: RegExpExecArray | null;
   while ((m = re.exec(text))) {
@@ -241,6 +243,26 @@ export async function markdownToDocx(
 
     if (!line.trim()) {
       i++;
+      continue;
+    }
+
+    // fenced code block (``` ... ```) -> monospace, lightly shaded lines
+    if (/^\s*```/.test(line)) {
+      i++; // skip opening fence
+      while (i < lines.length && !/^\s*```/.test(lines[i])) {
+        children.push(
+          new Paragraph({
+            shading: { fill: "F3F4F6" },
+            spacing: { after: 0 },
+            children: [
+              new TextRun({ text: lines[i] || " ", font: "Consolas", size: 20, color: INK }),
+            ],
+          })
+        );
+        i++;
+      }
+      if (i < lines.length) i++; // skip closing fence
+      children.push(new Paragraph({ text: "" }));
       continue;
     }
 

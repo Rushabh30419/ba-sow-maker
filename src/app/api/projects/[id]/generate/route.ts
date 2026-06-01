@@ -82,6 +82,22 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     where: { projectId_stepKey: { projectId: project.id, stepKey } },
   });
 
+  // Cross-reference the OTHER already-generated deliverables so each step stays
+  // consistent with the rest of the project (e.g. Milestones honours the SOW).
+  const STEP_LABEL: Record<string, string> = {
+    questions: "TECHNICAL QUESTIONS",
+    sow: "STATEMENT OF WORK",
+    milestones: "MILESTONES & DELIVERY PLAN",
+  };
+  const siblings = await prisma.projectStep.findMany({
+    where: { projectId: project.id, stepKey: { not: stepKey } },
+  });
+  const siblingContext = siblings
+    .filter((s) => s.content)
+    .map((s) => `[${STEP_LABEL[s.stepKey] || s.stepKey}]\n${(s.content || "").slice(0, 3500)}`)
+    .join("\n\n---\n\n");
+  const combinedContext = [siblingContext, ragContext].filter(Boolean).join("\n\n---\n\n");
+
   const messages = buildStepMessages(
     stepKey,
     {
@@ -92,7 +108,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     {
       sowFormat: settings.sow_format,
       aiInstructions: settings.ai_instructions,
-      ragContext,
+      ragContext: combinedContext,
       updateNote: updateNote || undefined,
       previousContent: updateNote ? existing?.content || undefined : undefined,
       milestoneCount,

@@ -122,3 +122,16 @@ body {
 
 /* ── Chat bubbles ────────────────────────────────────────────────────────── */
 .chat-bubble-user { background-image: linear-gradient(to right, var(--brand-primary), var(--brand-secondary)); }
+
+/* Fenced code blocks (markdown ``` ... ```) */
+.prose-doc pre {
+  @apply my-3 rounded-lg bg-slate-900 text-slate-100 p-4 overflow-x-auto text-[0.8rem] leading-relaxed;
+}
+.prose-doc pre code {
+  @apply bg-transparent p-0 text-inherit whitespace-pre;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.tiptap pre {
+  @apply my-2 rounded-lg bg-slate-900 text-slate-100 p-3 overflow-x-auto text-[0.8rem];
+}
+.tiptap pre code { @apply bg-transparent p-0; }

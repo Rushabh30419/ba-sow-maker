@@ -70,7 +70,6 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
   const [editing, setEditing] = useState(false);
   const [reqDraft, setReqDraft] = useState("");
   const [flash, setFlash] = useState("");
-  const [showVersions, setShowVersions] = useState(false);
   const [versions, setVersions] = useState<Version[]>([]);
   const [selectedVersion, setSelectedVersion] = useState<number | null>(null);
   const [msMode, setMsMode] = useState<"auto" | "fixed">("auto");
@@ -104,6 +103,19 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
     );
     if (lastGenerated) setActiveTab(lastGenerated as TabKey);
   }, [project, stepMap]);
+
+  // Auto-load the version list for the active step so the right-side panel can
+  // show all versions whenever more than one exists.
+  useEffect(() => {
+    const s = stepMap[activeTab];
+    setSelectedVersion(null);
+    if (s?.content && s.version > 1 && !NON_STEP_TABS.includes(activeTab)) {
+      loadVersions();
+    } else {
+      setVersions([]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, stepMap]);
 
   async function patch(data: Record<string, unknown>) {
     await fetch(`/api/projects/${id}`, {
@@ -166,7 +178,6 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
     setActiveTab(tab);
     setError("");
     setUpdateNote("");
-    setShowVersions(false);
     setSelectedVersion(null);
   }
 
@@ -463,68 +474,22 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
 
           {/* ---- CONTENT TABS (questions / sow / milestones) ---- */}
           {!NON_STEP_TABS.includes(activeTab) && (
-            <div className="max-w-3xl mx-auto">
+            <div className="w-full flex gap-6 items-start anim-fade-in">
+              <div className="flex-1 min-w-0">
               {/* Header with version */}
               <div className="flex items-center justify-between mb-4">
                 <div>
                   <h2 className="text-xl font-bold text-ink">
-                    <i className={`${TABS.find((t) => t.key === activeTab)?.icon} mr-2 text-violet-500`}></i>
+                    <i className={`${TABS.find((t) => t.key === activeTab)?.icon} mr-2 brand-text`}></i>
                     {TABS.find((t) => t.key === activeTab)?.label}
                   </h2>
                   {currentStep && (
                     <p className="text-xs text-slate-400 mt-0.5">
-                      v{currentStep.version} · {currentStep.provider}/{currentStep.model}
+                      {selectedVersion ? `Viewing v${selectedVersion}` : `v${currentStep.version}`} · {currentStep.provider}/{currentStep.model}
                     </p>
                   )}
                 </div>
-                {currentStep?.content && (
-                  <button
-                    onClick={() => {
-                      setShowVersions((v) => !v);
-                      if (!showVersions) loadVersions();
-                    }}
-                    className="text-xs font-medium text-violet-600 hover:underline"
-                  >
-                    <i className="fa-solid fa-clock-rotate-left mr-1"></i>
-                    {showVersions ? "Hide versions" : `v${currentStep.version} — View history`}
-                  </button>
-                )}
               </div>
-
-              {/* Version history panel */}
-              {showVersions && (
-                <div className="mb-4 rounded-xl border border-slate-200 bg-white p-4 anim-fade-in">
-                  <h3 className="text-sm font-bold text-slate-700 mb-3">
-                    <i className="fa-solid fa-clock-rotate-left mr-1"></i> Version History
-                  </h3>
-                  <div className="space-y-2 max-h-48 overflow-y-auto">
-                    {versions.map((v) => (
-                      <button
-                        key={v.version}
-                        onClick={() => setSelectedVersion(selectedVersion === v.version ? null : v.version)}
-                        className={`w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition ${
-                          selectedVersion === v.version
-                            ? "bg-violet-50 border border-violet-200"
-                            : "hover:bg-slate-50"
-                        }`}
-                      >
-                        <span className="font-bold text-violet-600">v{v.version}</span>
-                        <span className="flex-1 text-left text-slate-600 truncate text-xs">
-                          {v.updateNote || "Initial generation"}
-                        </span>
-                        <span className="text-xs text-slate-400">
-                          {new Date(v.createdAt).toLocaleString()}
-                        </span>
-                      </button>
-                    ))}
-                    {versions.length === 0 && (
-                      <p className="text-xs text-slate-400 text-center py-2">
-                        <SpinnerInline /> Loading versions...
-                      </p>
-                    )}
-                  </div>
-                </div>
-              )}
 
               {/* Milestone options */}
               {activeTab === "milestones" && !currentStep?.content && (
@@ -708,6 +673,60 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
                   </div>
                 )}
               </div>
+              </div>{/* end main column */}
+
+              {/* Right-side version panel — appears once more than one version exists */}
+              {currentStep?.content && versions.length > 1 && (
+                <aside className="w-72 shrink-0 rounded-xl border border-slate-200 bg-white p-4">
+                  <h3 className="text-sm font-bold text-slate-700 mb-3">
+                    <i className="fa-solid fa-clock-rotate-left mr-1 brand-text"></i> Versions
+                  </h3>
+                  <div className="space-y-1.5 max-h-[70vh] overflow-y-auto">
+                    <button
+                      onClick={() => setSelectedVersion(null)}
+                      className={`w-full text-left rounded-lg px-3 py-2 text-sm transition border ${
+                        selectedVersion === null
+                          ? "bg-violet-50 border-violet-200"
+                          : "border-transparent hover:bg-slate-50"
+                      }`}
+                    >
+                      <span className="font-bold brand-text">v{currentStep.version}</span>
+                      <span className="ml-2 text-xs text-emerald-600 font-semibold">Current</span>
+                    </button>
+                    {versions
+                      .filter((v) => v.version !== currentStep.version)
+                      .map((v) => (
+                        <button
+                          key={v.version}
+                          onClick={() => setSelectedVersion(v.version)}
+                          className={`w-full text-left rounded-lg px-3 py-2 transition border ${
+                            selectedVersion === v.version
+                              ? "bg-violet-50 border-violet-200"
+                              : "border-transparent hover:bg-slate-50"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-slate-600 text-sm">v{v.version}</span>
+                            <span className="text-[10px] text-slate-400">
+                              {new Date(v.createdAt).toLocaleDateString()}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-500 truncate mt-0.5">
+                            {v.updateNote || "Initial generation"}
+                          </p>
+                        </button>
+                      ))}
+                  </div>
+                  {selectedVersion !== null && (
+                    <button
+                      onClick={() => setSelectedVersion(null)}
+                      className="mt-3 w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                    >
+                      <i className="fa-solid fa-arrow-left mr-1"></i> Back to current
+                    </button>
+                  )}
+                </aside>
+              )}
             </div>
           )}
 

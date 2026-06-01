@@ -84,18 +84,38 @@ export async function POST(req: NextRequest, { params }: Ctx) {
   const settings = await getUserSettings(userId);
   const brief = asPlain(ctx.project.requirements).slice(0, 4000);
 
+  // Include the project's generated deliverables (Questions, SOW, Milestones)
+  // so the assistant can reason across ALL project artefacts, not just the brief
+  // and uploaded documents.
+  const STEP_LABEL: Record<string, string> = {
+    questions: "TECHNICAL QUESTIONS",
+    sow: "STATEMENT OF WORK",
+    milestones: "MILESTONES & DELIVERY PLAN",
+  };
+  const steps = await prisma.projectStep.findMany({
+    where: { projectId: params.id },
+  });
+  const deliverables = steps
+    .filter((s) => s.content)
+    .sort((a, b) => a.stepKey.localeCompare(b.stepKey))
+    .map((s) => `### ${STEP_LABEL[s.stepKey] || s.stepKey} (v${s.version})\n${(s.content || "").slice(0, 3500)}`)
+    .join("\n\n");
+
   const system = `${settings.ai_instructions}
 
 You are now acting as a project assistant inside a chat. Answer the user's questions
 about THIS project: "${ctx.project.name}"${ctx.project.clientName ? ` (client: ${ctx.project.clientName})` : ""}.
-Ground your answers in the project brief and the reference material below. If the
-answer is not supported by them, say what is missing instead of inventing facts.
-Keep answers focused and practical. Never use em dashes or en dashes.
+Ground every answer in ALL of the project context below: the brief, the generated
+deliverables (Questions, SOW, Milestones), and the reference material from uploaded
+documents. If the answer is not supported by them, say what is missing instead of
+inventing facts. Keep answers focused and practical. Never use em dashes or en dashes.
 
 PROJECT BRIEF:
 """
 ${brief || "(no brief provided)"}
 """
+
+${deliverables ? `GENERATED DELIVERABLES:\n"""\n${deliverables}\n"""` : "No deliverables have been generated yet."}
 
 ${contextBlock ? `REFERENCE MATERIAL (from uploaded documents):\n"""\n${contextBlock}\n"""` : "No uploaded documents matched this question."}`;
 

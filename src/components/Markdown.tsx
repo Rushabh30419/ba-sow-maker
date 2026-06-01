@@ -9,8 +9,11 @@ import React from "react";
 
 function inline(text: string): React.ReactNode[] {
   const nodes: React.ReactNode[] = [];
-  // Order matters: code first so ** inside code is left alone.
-  const regex = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\*[^*]+\*)|(_[^_]+_)/g;
+  // Order matters: code first so ** inside code is left alone. The underscore
+  // italic only fires at word boundaries (GFM intraword rule) so snake_case
+  // identifiers like user_profiles / telegram_access_status stay literal.
+  const regex =
+    /(`[^`]+`)|(\*\*[^*]+\*\*)|(\*[^*\n]+\*)|((?<![A-Za-z0-9])_[^_\n]+_(?![A-Za-z0-9]))/g;
   let last = 0;
   let m: RegExpExecArray | null;
   let i = 0;
@@ -77,6 +80,23 @@ export default function Markdown({ text }: { text: string }) {
     // blank
     if (!line.trim()) {
       i++;
+      continue;
+    }
+
+    // fenced code block (``` or ```lang) — render verbatim, no inline parsing
+    if (/^\s*```/.test(line)) {
+      i++; // skip opening fence
+      const code: string[] = [];
+      while (i < lines.length && !/^\s*```/.test(lines[i])) {
+        code.push(lines[i]);
+        i++;
+      }
+      if (i < lines.length) i++; // skip closing fence
+      blocks.push(
+        <pre key={key++}>
+          <code>{code.join("\n")}</code>
+        </pre>
+      );
       continue;
     }
 

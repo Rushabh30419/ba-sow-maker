@@ -118,3 +118,11 @@ TASK_COMPLETED
 ## Next Step: For host dev, run `docker compose up -d db embeddings` then `npm run dev`. Full stack: `docker compose up -d --build`.
 
 TASK_COMPLETED
+
+## Task: Fix markdown render, full-width layout, version side panel, full-context chat/gen
+## Action: (1) Markdown.tsx: added fenced ``` code-block parsing + intraword-underscore rule so snake_case (user_profiles, telegram_access_status) no longer renders italic; added pre/code CSS in globals. (2) docx.ts: same underscore boundary fix + render code fences as shaded Consolas paragraphs. (3) page.tsx: deliverable view now full-width flex (removed max-w-3xl); added persistent right-side Versions panel (auto-loads when version>1, click to view a past version, "Back to current"); removed obsolete showVersions toggle/state. (4) chat messages route now includes generated deliverables (Questions/SOW/Milestones) in system prompt alongside brief + RAG docs; generate route cross-references sibling deliverables as context (combinedContext).
+## Result: tsc clean; next build clean (all routes). Regex verified in node: snake_case literal, real _italic_/**bold**/`code` still parse. Committed BEFORE checkpoint (14efbc3) and will commit AFTER.
+## Decision: Right version panel only appears when >1 version. Deliverables truncated to ~3500 chars each when injected as cross-context to control token use.
+## Next Step: User reviews on their npm run dev (:3000). Restart Docker app if running the container build.
+
+TASK_COMPLETED
