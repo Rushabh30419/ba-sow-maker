@@ -54,14 +54,6 @@ export const sendMessageSchema = z.object({
   useWebSearch: z.boolean().optional(),
 });
 
-export const createContextSchema = z.object({
-  name: z.string().trim().min(1, "name is required").max(200),
-});
-
-export const updateContextSchema = z.object({
-  name: z.string().trim().min(1).max(200),
-});
-
 export const settingsSchema = z.object({
   ai_instructions: z.string().max(100_000).optional(),
   app_name: z.string().trim().max(200).optional(),

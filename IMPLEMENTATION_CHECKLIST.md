@@ -288,20 +288,25 @@ Each task is independently completable. Check off when done.
 
 ---
 
-## Phase 6 — Polish (2–3 days) — PARTIAL
+## Phase 6 — Polish (2–3 days) — ✅ COMPLETE
 
-### 6.1 SSE Streaming — ⏭ DEFERRED
-- [ ] Refactor `complete()` to support streaming (return async iterator or event emitter)
-- [ ] Create `POST /api/projects/[id]/generate/stream` — SSE endpoint
-- [ ] Update frontend to consume SSE stream
-- [ ] Show progressive output in the document viewer
-- [ ] Fallback to polling for browsers that don't support SSE
+### 6.1 SSE Streaming — ✅ COMPLETE
+- [x] Refactor `complete()` to support streaming via `completeStream()` async generator
+- [x] Create `POST /api/projects/[id]/generate/stream` — SSE endpoint
+- [x] Update frontend to consume SSE stream via fetch + ReadableStream
+- [x] Show progressive output in the document viewer during generation
+- [x] Handles OpenAI-compatible and Anthropic streaming protocols
+- [x] Continuation support (auto-continues on `length` finish reason)
+- [x] Strips reasoning tags from streamed chunks
 
-### 6.2 PDF Export — ⏭ DEFERRED
-- [ ] Install `puppeteer-core` (or `md-to-pdf`)
-- [ ] Create `src/lib/pdf.ts` — markdown to PDF with branding
-- [ ] Add `?format=pdf` to export route
-- [ ] Gate behind `PDF_EXPORT_ENABLED` env variable
+### 6.2 PDF Export — ✅ COMPLETE
+- [x] Add `pdfkit` dependency to `package.json`
+- [x] Create `src/lib/pdf.ts` — markdown to PDF with branding
+- [x] Add `?format=pdf` to export route (gated by `PDF_EXPORT_ENABLED` env)
+- [x] Add PDF download buttons in export tab (per-doc and full pack)
+- [x] Add MD download buttons in export tab (full pack)
+- [x] Per-document export cards now show .docx / .pdf / .md options
+- [x] Full pack export now shows separate cards for DOCX, PDF, and MD
 
 ### 6.3 Tests — ✅ COMPLETE
 - [x] Install `vitest`

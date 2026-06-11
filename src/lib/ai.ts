@@ -17,6 +17,12 @@ export interface CompletionResult {
   usage: TokenUsage;
 }
 
+export interface StreamChunk {
+  type: "text" | "usage" | "done";
+  text?: string;
+  usage?: TokenUsage;
+}
+
 export async function complete(
   providerKey: string,
   messages: ChatMessage[],
@@ -30,8 +36,6 @@ export async function complete(
   }
   const model = modelOverride?.trim() || provider.model;
 
-  const start = Date.now();
-
   const result =
     provider.protocol === "anthropic"
       ? await callAnthropic(provider, model, messages)
@@ -43,6 +47,186 @@ export async function complete(
     model,
     usage: result.usage,
   };
+}
+
+export async function* completeStream(
+  providerKey: string,
+  messages: ChatMessage[],
+  modelOverride?: string | null
+): AsyncGenerator<StreamChunk> {
+  const provider = resolveProvider(providerKey);
+  if (!provider) {
+    throw new Error(
+      `Provider "${providerKey}" is not configured. Set its API key in .env.local.`
+    );
+  }
+  const model = modelOverride?.trim() || provider.model;
+
+  let fullText = "";
+  let totalInput = 0;
+  let totalOutput = 0;
+
+  const convo = [...messages];
+  let needContinue = true;
+
+  for (let attempt = 0; attempt < MAX_CONTINUATIONS && needContinue; attempt++) {
+    needContinue = false;
+
+    if (provider.protocol === "anthropic") {
+      const system = convo
+        .filter((m) => m.role === "system")
+        .map((m) => m.content)
+        .join("\n\n");
+      const turns = convo
+        .filter((m) => m.role !== "system")
+        .map((m) => ({ role: m.role, content: m.content }));
+
+      const res = await fetchWithTimeout(
+        `${trimSlash(provider.baseUrl)}/messages`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-api-key": provider.apiKey,
+            "anthropic-version": "2023-06-01",
+          },
+          body: JSON.stringify({
+            model,
+            system,
+            messages: turns,
+            max_tokens: provider.maxTokens,
+            temperature: 0.6,
+            stream: true,
+          }),
+        },
+        provider.label
+      );
+
+      if (!res.ok) {
+        throw new Error(
+          `${provider.label} stream failed (${res.status}): ${await safeBody(res)}`
+        );
+      }
+
+      let piece = "";
+      const reader = res.body!.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let stopReason = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          const payload = line.slice(6).trim();
+          if (payload === "[DONE]") continue;
+          try {
+            const evt = JSON.parse(payload);
+            if (evt.type === "content_block_delta" && evt.delta?.text) {
+              piece += evt.delta.text;
+              yield { type: "text", text: evt.delta.text };
+            } else if (evt.type === "message_start" && evt.message?.usage) {
+              const u = evt.message.usage;
+              totalInput += (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
+            } else if (evt.type === "message_delta" && evt.usage) {
+              totalOutput += evt.usage.output_tokens || 0;
+              if (evt.delta?.stop_reason) stopReason = evt.delta.stop_reason;
+            } else if (evt.type === "message_stop") {
+              stopReason = stopReason || "end_turn";
+            }
+          } catch {}
+        }
+      }
+
+      fullText += piece;
+
+      if (stopReason === "max_tokens" && piece) {
+        needContinue = true;
+        convo.push({ role: "assistant", content: piece });
+        convo.push({ role: "user", content: CONTINUE_MSG });
+      }
+    } else {
+      const res = await fetchWithTimeout(
+        `${trimSlash(provider.baseUrl)}/chat/completions`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${provider.apiKey}`,
+          },
+          body: JSON.stringify({
+            model,
+            messages: convo,
+            temperature: 0.6,
+            max_tokens: provider.maxTokens,
+            stream: true,
+          }),
+        },
+        provider.label
+      );
+
+      if (!res.ok) {
+        throw new Error(
+          `${provider.label} stream failed (${res.status}): ${await safeBody(res)}`
+        );
+      }
+
+      let piece = "";
+      const reader = res.body!.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let finishReason = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          const payload = line.slice(6).trim();
+          if (payload === "[DONE]") continue;
+          try {
+            const evt = JSON.parse(payload);
+            const delta = evt?.choices?.[0]?.delta;
+            if (delta?.content) {
+              piece += delta.content;
+              yield { type: "text", text: delta.content };
+            }
+            const fr = evt?.choices?.[0]?.finish_reason;
+            if (fr) finishReason = fr;
+            if (evt?.usage) {
+              totalInput += evt.usage.prompt_tokens || 0;
+              totalOutput += evt.usage.completion_tokens || 0;
+            }
+          } catch {}
+        }
+      }
+
+      fullText += piece;
+
+      if (finishReason === "length" && piece) {
+        needContinue = true;
+        convo.push({ role: "assistant", content: piece });
+        convo.push({ role: "user", content: CONTINUE_MSG });
+      }
+    }
+  }
+
+  const usage: TokenUsage = {
+    inputTokens: totalInput || estimateTokens(convo.map((m) => m.content).join("")),
+    outputTokens: totalOutput || estimateTokens(fullText),
+  };
+
+  yield { type: "usage", usage };
+  yield { type: "done" };
 }
 
 function stripReasoning(raw: string): string {

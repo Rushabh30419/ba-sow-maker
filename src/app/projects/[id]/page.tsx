@@ -90,6 +90,8 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
   const [fullFlowBusy, setFullFlowBusy] = useState(false);
   const [fullFlowJobId, setFullFlowJobId] = useState<string | null>(null);
   const [fullFlowSteps, setFullFlowSteps] = useState<{ key: string; status: string; error?: string }[]>([]);
+  const [streamingText, setStreamingText] = useState("");
+  const [isStreaming, setIsStreaming] = useState(false);
 
   const reload = useCallback(async () => {
     const res = await fetch(`/api/projects/${id}`);
@@ -183,8 +185,10 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
     setError("");
     setBusy(true);
     setBusyAction(action);
+    setStreamingText("");
+    setIsStreaming(true);
     try {
-      const res = await fetch(`/api/projects/${id}/generate`, {
+      const res = await fetch(`/api/projects/${id}/generate/stream`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -194,16 +198,46 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
           milestoneCount: activeTab === "milestones" && msMode === "fixed" ? msNum : undefined,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Generation failed");
-      setUpdateNote("");
-      setFocusNote("");
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({ error: "Generation failed" }));
+        throw new Error(data.error || "Generation failed");
+      }
+      const reader = res.body?.getReader();
+      if (!reader) throw new Error("No response stream");
+      const decoder = new TextDecoder();
+      let buffer = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          try {
+            const evt = JSON.parse(line.slice(6));
+            if (evt.type === "text" && evt.text) {
+              setStreamingText((prev) => prev + evt.text);
+            } else if (evt.type === "done") {
+              setUpdateNote("");
+              setFocusNote("");
+              await reload();
+            } else if (evt.type === "error") {
+              throw new Error(evt.error || "Generation failed");
+            }
+          } catch (e) {
+            if (e instanceof Error && e.message !== "Generation failed") throw e;
+          }
+        }
+      }
       await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Generation failed");
     } finally {
       setBusy(false);
       setBusyAction("");
+      setStreamingText("");
+      setIsStreaming(false);
     }
   }
 
@@ -562,13 +596,36 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
                     <h3 className="font-bold text-ink">Full Pack (all deliverables)</h3>
                     <p className="text-xs text-slate-500">All {generatedCount} generated documents in one file</p>
                   </div>
-                  <span className="text-sm font-bold text-violet-600"><i className="fa-solid fa-arrow-down mr-1"></i>Download</span>
+                  <span className="text-sm font-bold text-violet-600"><i className="fa-solid fa-arrow-down mr-1"></i>.docx</span>
+                </a>
+                <a href={`/api/projects/${id}/export?step=all&format=pdf`}
+                  className={`flex items-center gap-4 rounded-xl border bg-white p-5 hover:shadow-md transition-all ${
+                    generatedCount > 0 ? "border-slate-200 hover:border-amber-300" : "border-slate-100 opacity-50 pointer-events-none"}`}>
+                  <div className="h-12 w-12 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 flex items-center justify-center text-white text-lg shadow">
+                    <i className="fa-solid fa-file-pdf"></i>
+                  </div>
+                  <div className="flex-1">
+                    <h3 className="font-bold text-ink">Full Pack (PDF)</h3>
+                    <p className="text-xs text-slate-500">All deliverables in one PDF file</p>
+                  </div>
+                  <span className="text-sm font-bold text-amber-600"><i className="fa-solid fa-arrow-down mr-1"></i>.pdf</span>
+                </a>
+                <a href={`/api/projects/${id}/export?step=all&format=md`}
+                  className={`flex items-center gap-4 rounded-xl border bg-white p-5 hover:shadow-md transition-all ${
+                    generatedCount > 0 ? "border-slate-200 hover:border-emerald-300" : "border-slate-100 opacity-50 pointer-events-none"}`}>
+                  <div className="h-12 w-12 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center text-white text-lg shadow">
+                    <i className="fa-solid fa-file-code"></i>
+                  </div>
+                  <div className="flex-1">
+                    <h3 className="font-bold text-ink">Full Pack (Markdown)</h3>
+                    <p className="text-xs text-slate-500">All deliverables as raw markdown</p>
+                  </div>
+                  <span className="text-sm font-bold text-emerald-600"><i className="fa-solid fa-arrow-down mr-1"></i>.md</span>
                 </a>
                 {docTypes.map((dt) => {
                   const done = !!stepMap[dt.key]?.content;
                   return (
-                    <a key={dt.key}
-                      href={done ? `/api/projects/${id}/export?step=${dt.key}` : undefined}
+                    <div key={dt.key}
                       className={`flex items-center gap-4 rounded-xl border bg-white p-5 transition-all ${
                         done ? "border-slate-200 hover:border-violet-300 hover:shadow-md" : "border-slate-100 opacity-50 pointer-events-none"}`}>
                       <div className={`h-10 w-10 rounded-lg bg-gradient-to-br ${dt.gradient || "from-violet-500 to-purple-500"} flex items-center justify-center text-white shadow`}>
@@ -578,8 +635,17 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
                         <h3 className="font-semibold text-ink">{dt.label}</h3>
                         <p className="text-xs text-slate-500">{done ? `Version ${stepMap[dt.key].version}` : "Not generated yet"}</p>
                       </div>
-                      {done && (<span className="text-sm font-bold text-violet-600"><i className="fa-solid fa-arrow-down mr-1"></i>Download</span>)}
-                    </a>
+                      {done && (
+                        <div className="flex gap-2">
+                          <a href={`/api/projects/${id}/export?step=${dt.key}`}
+                            className="text-xs font-bold text-violet-600 hover:underline"><i className="fa-solid fa-file-word mr-1"></i>.docx</a>
+                          <a href={`/api/projects/${id}/export?step=${dt.key}&format=pdf`}
+                            className="text-xs font-bold text-amber-600 hover:underline"><i className="fa-solid fa-file-pdf mr-1"></i>.pdf</a>
+                          <a href={`/api/projects/${id}/export?step=${dt.key}&format=md`}
+                            className="text-xs font-bold text-emerald-600 hover:underline"><i className="fa-solid fa-file-code mr-1"></i>.md</a>
+                        </div>
+                      )}
+                    </div>
                   );
                 })}
               </div>
@@ -663,6 +729,10 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
                         className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition">
                         <i className="fa-solid fa-file-code mr-1"></i> .md
                       </a>
+                      <a href={`/api/projects/${id}/export?step=${activeTab}&format=pdf`}
+                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition">
+                        <i className="fa-solid fa-file-pdf mr-1"></i> .pdf
+                      </a>
                       <button onClick={() => generate(false, "regenerate")} disabled={busy}
                         className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition disabled:opacity-50">
                         {busyAction === "regenerate" ? <span className="inline-flex items-center gap-1.5"><SpinnerInline /> Regenerating...</span> :
@@ -672,17 +742,24 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
                     </div>
 
                     <div className="relative rounded-lg border border-slate-100 bg-slate-50 p-5">
-                      {(busyAction === "regenerate" || busyAction === "update") && (
+                      {(busyAction === "regenerate" || busyAction === "update") && !isStreaming && (
                         <div className="absolute inset-0 z-10 flex items-center justify-center rounded-lg bg-white/70 backdrop-blur-sm anim-fade-in">
                           <div className="flex flex-col items-center gap-3 text-center">
                             <div className="spinner-lg"></div>
-                            <p className="text-sm font-semibold text-violet-700">
-                              {busyAction === "update" ? "Applying your update..." : "Regenerating this deliverable..."}
-                            </p>
+                            <p className="text-sm font-semibold text-violet-700">Preparing...</p>
                           </div>
                         </div>
                       )}
-                      {selectedVersion !== null && versions.length > 0 ? (
+                      {isStreaming && streamingText ? (
+                        <div>
+                          <p className="text-xs font-bold text-violet-600 mb-3">
+                            <i className="fa-solid fa-spinner fa-spin mr-1"></i> Generating...
+                          </p>
+                          {activeTab === "questions" ?
+                            <QuestionsView content={streamingText} /> :
+                            <Markdown text={streamingText} />}
+                        </div>
+                      ) : selectedVersion !== null && versions.length > 0 ? (
                         <div>
                           <p className="text-xs font-bold text-violet-600 mb-3">Viewing v{selectedVersion}</p>
                           {activeTab === "questions" ?

@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { markdownToDocx, decodeDataUrl, type DocxBrand } from "@/lib/docx";
+import { markdownToPdf, type PdfBrand } from "@/lib/pdf";
 import { requireUserId } from "@/lib/auth";
 import { getUserSettings } from "@/lib/settings";
 
@@ -106,6 +107,27 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
       status: 200,
       headers: {
         "Content-Type": "text/markdown",
+        "Content-Disposition": `attachment; filename="${filename}"`,
+      },
+    });
+  }
+
+  if (format === "pdf") {
+    const pdfEnabled = process.env.PDF_EXPORT_ENABLED !== "false";
+    if (!pdfEnabled) {
+      return new Response("PDF export is disabled", { status: 403 });
+    }
+    const pdfBrand: PdfBrand = {
+      appName: brand.appName,
+      primaryColor: brand.primaryColor,
+      logo: brand.logo,
+    };
+    const pdfBuffer = await markdownToPdf(title, markdown, pdfBrand);
+    const filename = `${title}.pdf`.replace(/[^\w.\- ]+/g, "").replace(/\s+/g, "_");
+    return new Response(new Uint8Array(pdfBuffer), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/pdf",
         "Content-Disposition": `attachment; filename="${filename}"`,
       },
     });
