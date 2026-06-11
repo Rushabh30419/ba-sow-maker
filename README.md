@@ -45,18 +45,30 @@ jose (JWT) · bcryptjs · TipTap · Docker.
 ## Quick start (Docker — recommended)
 
 The bundled `docker-compose.yml` runs Postgres (with pgvector) and the app.
+Published ports are in the 10000 series: app `10000`, Postgres `15432`,
+embeddings `18080`.
+
+Two ways to start, depending on where embeddings come from:
 
 ```bash
 cp .env.example .env            # set AUTH_SECRET + at least one provider key
-docker compose up -d --build    # db + app, schema pushed automatically
-# open http://localhost:3000  ->  register an account
+
+# 1) WITHOUT the embedded model — use a remote embeddings provider
+#    (set EMBEDDINGS_PROVIDER + key in .env, e.g. minimax/openai):
+docker compose up -d --build
+
+# 2) WITH the embedded model — local BAAI/bge-m3 via TEI, no API key
+#    (first boot downloads the model, a few minutes):
+docker compose --profile embedded up -d --build
+
+# open http://localhost:10000  ->  register an account
 ```
 
 Just the database (and run the app on your host):
 
 ```bash
 docker compose up -d db
-cp .env.example .env.local      # DATABASE_URL points at 127.0.0.1:5432
+cp .env.example .env.local      # DATABASE_URL points at 127.0.0.1:15432
 npm install
 npm run db:push
 npm run dev                     # http://localhost:3000

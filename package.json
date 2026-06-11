@@ -16,7 +16,8 @@
     "docker:up": "docker compose up -d --build",
     "docker:down": "docker compose down",
     "docker:logs": "docker compose logs -f",
-    "docker:services": "docker compose up -d db embeddings"
+    "docker:services": "docker compose up -d db embeddings",
+    "docker:reset": "docker compose down --remove-orphans && docker compose up -d --build && docker compose logs -f app"
   },
   "dependencies": {
     "@fortawesome/fontawesome-free": "^7.2.0",

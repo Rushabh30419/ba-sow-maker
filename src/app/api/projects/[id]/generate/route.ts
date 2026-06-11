@@ -9,7 +9,10 @@ import { retrieve, formatContext } from "@/lib/rag";
 import { stripHtml } from "@/lib/extract";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 120;
+// Long SOW generations can run several minutes. This is honoured on serverless
+// hosts; under self-hosted `next start` the real limit is the upstream proxy
+// (Apache `Timeout`/`ProxyTimeout`) and the per-call AI_REQUEST_TIMEOUT_MS.
+export const maxDuration = 600;
 
 interface Ctx {
   params: { id: string };
@@ -36,6 +39,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
   const body = await req.json().catch(() => ({}));
   const stepKey = String(body.stepKey || "");
   const updateNote = body.updateNote ? String(body.updateNote).trim() : "";
+  const focusNote = body.focusNote ? String(body.focusNote).trim() : "";
   const milestoneCount =
     Number.isFinite(Number(body.milestoneCount)) && Number(body.milestoneCount) > 0
       ? Math.min(20, Math.floor(Number(body.milestoneCount)))
@@ -110,6 +114,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
       aiInstructions: settings.ai_instructions,
       ragContext: combinedContext,
       updateNote: updateNote || undefined,
+      focusNote: focusNote || undefined,
       previousContent: updateNote ? existing?.content || undefined : undefined,
       milestoneCount,
     }

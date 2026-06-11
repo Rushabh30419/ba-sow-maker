@@ -119,6 +119,11 @@ body {
   content: attr(data-placeholder);
   @apply text-slate-400 float-left h-0 pointer-events-none;
 }
+/* contentEditable (RichEditor) placeholder when truly empty. */
+.rich-editor:empty::before {
+  content: attr(data-placeholder);
+  @apply text-slate-400 pointer-events-none;
+}
 
 /* ── Chat bubbles ────────────────────────────────────────────────────────── */
 .chat-bubble-user { background-image: linear-gradient(to right, var(--brand-primary), var(--brand-secondary)); }

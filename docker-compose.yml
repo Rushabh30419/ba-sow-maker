@@ -1,11 +1,28 @@
 # ── BA-SOW-MAKER local/production stack ──────────────────────────────────────
 # Postgres ships with the pgvector extension pre-installed (pgvector/pgvector).
 #
-#   docker compose up -d db          # just the database (run `npm run dev` on host)
-#   docker compose up -d --build     # full stack (db + app)
+# Two ways to start the stack:
+#
+#   1) WITHOUT the embedded model (use a remote embeddings provider — set
+#      EMBEDDINGS_PROVIDER + key in your .env, e.g. minimax/openai):
+#
+#        docker compose up -d --build
+#
+#   2) WITH the embedded model (local BAAI/bge-m3 served by TEI, no API key):
+#
+#        docker compose --profile embedded up -d --build
+#
+# The embeddings container only starts under the `embedded` profile. When you
+# use it, point the app at it with EMBEDDINGS_PROVIDER=local and
+# EMBEDDINGS_BASE_URL=http://embeddings:80 (both are the defaults below).
 #
 # On first boot the app container runs `prisma db push` to create the schema
-# and enable the vector/pgcrypto extensions (see docker-entrypoint).
+# and enable the vector/pgcrypto extensions.
+#
+# Ports are in the 10000 series to avoid clashing with host services:
+#   app        -> http://localhost:10000
+#   postgres   -> localhost:15432
+#   embeddings -> localhost:18080  (only with --profile embedded)
 services:
   db:
     image: pgvector/pgvector:pg16
@@ -15,7 +32,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-basow}
       POSTGRES_DB: ${POSTGRES_DB:-ba_sow_maker}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "${POSTGRES_PORT:-15432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -28,8 +45,12 @@ services:
   # BAAI/bge-m3 (1024-dim). First boot downloads the model into the hfcache
   # volume (a few minutes). CPU image; swap to a GPU image + `deploy.resources`
   # for acceleration. Exposes a native /embed endpoint on port 80.
+  #
+  # Gated behind the `embedded` profile — only starts when you pass
+  # `--profile embedded` (see start command #2 in the header above).
   embeddings:
     image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.7
+    profiles: ["embedded"]
     restart: unless-stopped
     command: ["--model-id", "BAAI/bge-m3", "--auto-truncate"]
     environment:
@@ -38,7 +59,7 @@ services:
       HF_ENDPOINT: https://huggingface.co
       HUGGINGFACE_HUB_CACHE: /data
     ports:
-      - "${EMBEDDINGS_PORT:-8080}:80"
+      - "${EMBEDDINGS_PORT:-18080}:80"
     volumes:
       - hfcache:/data
 
@@ -48,14 +69,14 @@ services:
     depends_on:
       db:
         condition: service_healthy
-      embeddings:
-        condition: service_started
     environment:
       # Inside the compose network the DB host is the service name `db`.
       DATABASE_URL: postgresql://${POSTGRES_USER:-basow}:${POSTGRES_PASSWORD:-basow}@db:5432/${POSTGRES_DB:-ba_sow_maker}?schema=public
       AUTH_SECRET: ${AUTH_SECRET:-change-me-in-production}
       AI_MAX_TOKENS: ${AI_MAX_TOKENS:-16000}
-      # Embeddings (RAG): local bge-m3 via the `embeddings` service above.
+      # Embeddings (RAG). Defaults assume the embedded `embeddings` service
+      # (start command #2). To use a remote provider instead (start command #1),
+      # override EMBEDDINGS_PROVIDER / EMBEDDINGS_BASE_URL / key in your .env.
       EMBEDDINGS_PROVIDER: ${EMBEDDINGS_PROVIDER:-local}
       EMBEDDINGS_BASE_URL: ${EMBEDDINGS_BASE_URL:-http://embeddings:80}
       EMBEDDINGS_MODEL: ${EMBEDDINGS_MODEL:-BAAI/bge-m3}
@@ -76,7 +97,7 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       NEXT_PUBLIC_APP_NAME: ${NEXT_PUBLIC_APP_NAME:-BA SOW Maker}
     ports:
-      - "${APP_PORT:-3000}:3000"
+      - "${APP_PORT:-10000}:3000"
     volumes:
       - uploads:/app/uploads
     # Push schema (idempotent) then start the standalone server.

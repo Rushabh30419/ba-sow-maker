@@ -66,8 +66,10 @@ export default function RichTextEditor({
   });
 
   // Sync external value changes (e.g. when switching projects / loading data).
+  // Never re-set content while the user is actively typing: setContent resets the
+  // cursor to the start, which made the field feel like "can't write properly".
   useEffect(() => {
-    if (editor && value !== editor.getHTML()) {
+    if (editor && !editor.isFocused && value !== editor.getHTML()) {
       editor.commands.setContent(value || "", false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

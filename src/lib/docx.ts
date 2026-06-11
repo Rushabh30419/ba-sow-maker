@@ -44,12 +44,10 @@ export interface DocxBrand {
   primaryColor?: string; // hex, with or without leading '#'
   logo?: Buffer | null;
   logoType?: "png" | "jpg" | "gif" | "bmp";
-}
-
-function hex(color?: string, fallback = "7C3AED"): string {
-  if (!color) return fallback;
-  const c = color.replace(/^#/, "").trim();
-  return /^[0-9a-fA-F]{6}$/.test(c) ? c.toUpperCase() : fallback;
+  // Backside watermark that floats behind every page. User-supplied wins,
+  // otherwise the bundled brand watermark is used.
+  watermark?: Buffer | null;
+  watermarkType?: "png" | "jpg" | "gif" | "bmp";
 }
 
 // Decode a data URL (data:image/png;base64,...) into a buffer + docx image type.
@@ -150,27 +148,25 @@ function buildTable(rows: string[]): Table {
 // floating behind the page (matching the reference SOW format).
 function buildHeader(brand?: DocxBrand): Header {
   const children: Paragraph[] = [];
-  // A user-supplied logo replaces the bundled wordmark; the watermark is only
-  // shown when no custom logo is set (it is Rainstream-specific).
-  const customLogo = brand?.logo;
-  const wordmark = customLogo ? null : readBrand("wordmark.png");
-  const watermark = customLogo ? null : readBrand("watermark.png");
-
   const runs: ImageRun[] = [];
-  if (customLogo) {
+
+  // Backside watermark (floats behind every page): a user-supplied image wins,
+  // otherwise the bundled brand watermark is used. Shown independently of the
+  // header logo so a custom logo no longer hides the watermark.
+  const customWatermark = brand?.watermark;
+  const watermarkData = customWatermark ?? readBrand("watermark.png");
+  const watermarkType = customWatermark ? brand?.watermarkType || "png" : "png";
+
+  // Header logo: a user-supplied logo replaces the bundled wordmark.
+  const customLogo = brand?.logo;
+  const logoData = customLogo ?? readBrand("wordmark.png");
+  const logoType = customLogo ? brand?.logoType || "png" : "png";
+
+  if (watermarkData) {
     runs.push(
       new ImageRun({
-        type: brand?.logoType || "png",
-        data: customLogo,
-        transformation: { width: 188, height: 56 },
-      })
-    );
-  }
-  if (watermark) {
-    runs.push(
-      new ImageRun({
-        type: "png",
-        data: watermark,
+        type: watermarkType,
+        data: watermarkData,
         transformation: { width: 380, height: 380 },
         floating: {
           horizontalPosition: {
@@ -187,12 +183,15 @@ function buildHeader(brand?: DocxBrand): Header {
       })
     );
   }
-  if (wordmark) {
+  if (logoData) {
     runs.push(
       new ImageRun({
-        type: "png",
-        data: wordmark,
-        transformation: { width: 188, height: 44 },
+        type: logoType,
+        data: logoData,
+        // Custom logos are a touch taller; the bundled wordmark is a wide banner.
+        transformation: customLogo
+          ? { width: 188, height: 56 }
+          : { width: 188, height: 44 },
       })
     );
   }
@@ -232,11 +231,11 @@ export async function markdownToDocx(
   markdown: string,
   brand?: DocxBrand
 ): Promise<Buffer> {
-  const headingColor = hex(brand?.primaryColor);
   const lines = (markdown || "").replace(/\r\n/g, "\n").split("\n");
   const children: (Paragraph | Table)[] = [];
   let i = 0;
   let seenTitle = false;
+  let sectionCount = 0; // number of "## " sections seen, for page breaks
 
   while (i < lines.length) {
     const line = lines[i];
@@ -280,16 +279,22 @@ export async function markdownToDocx(
       const size = HEADING_SIZES[level - 1];
       const isTitle = level === 1 && !seenTitle;
       if (isTitle) seenTitle = true;
+      // Start every main section ("## ") on its own page, except the first one,
+      // which shares the opening page with the document title.
+      const isSection = level === 2;
+      const pageBreakBefore = isSection && sectionCount++ > 0;
       children.push(
         new Paragraph({
           alignment: isTitle ? AlignmentType.CENTER : AlignmentType.LEFT,
-          spacing: { before: isTitle ? 0 : 240, after: 100 },
+          pageBreakBefore,
+          // Title gets breathing room from the top of the page.
+          spacing: { before: isTitle ? 360 : 240, after: 100 },
           children: [
             new TextRun({
               text: h[2],
               bold: true,
               size,
-              color: level <= 2 ? headingColor : INK,
+              color: "000000", // all headings render black
             }),
           ],
         })

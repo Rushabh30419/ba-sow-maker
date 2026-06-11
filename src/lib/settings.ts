@@ -13,6 +13,7 @@ export const SETTING_KEYS = [
   "ai_instructions",
   "app_name",
   "logo_url",
+  "watermark_url",
   "brand_primary",
   "brand_secondary",
   "brand_accent",
@@ -34,12 +35,18 @@ Apply five mindsets in everything you write:
 4. RISK MANAGEMENT: surface third-party/API limitations, dependencies, and constraints explicitly.
 5. ACCEPTANCE CRITERIA: write measurable, testable outcomes with thresholds and timings.
 
+Scope and phasing:
+- Detect the real delivery phase from the requirements (Discovery, MVP, Phase 1, Full Build, Enhancement, Maintenance). Do NOT assume MVP by default. Only call it an MVP when the brief clearly describes a minimum first release; otherwise scope the full project the requirements actually describe.
+- Auto-decide which sections apply to THIS project. Include only the sections that are relevant and omit the ones that do not apply. For example, include a Compliance section only when the project handles payments, personal data (PII), or regulated data; otherwise leave it out.
+
 Writing rules: output GitHub-flavored Markdown only; be specific, concrete and professional; never use em dashes or en dashes (use a comma, colon, or hyphen instead); no preamble or apologies.`;
 
 export const DEFAULTS: Settings = {
   ai_instructions: DEFAULT_AI_INSTRUCTIONS,
   app_name: process.env.NEXT_PUBLIC_APP_NAME || "BA SOW Maker",
   logo_url: process.env.NEXT_PUBLIC_DEFAULT_LOGO || "/logo.svg",
+  // Empty by default -> exports fall back to the bundled brand watermark.
+  watermark_url: "",
   brand_primary: "#7c3aed", // violet-600
   brand_secondary: "#9333ea", // purple-600
   brand_accent: "#06b6d4", // cyan-500

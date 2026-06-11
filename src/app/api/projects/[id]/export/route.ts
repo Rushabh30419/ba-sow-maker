@@ -33,11 +33,14 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   // Per-user branding for the exported document.
   const settings = await getUserSettings(userId);
   const logo = decodeDataUrl(settings.logo_url);
+  const watermark = decodeDataUrl(settings.watermark_url);
   const brand: DocxBrand = {
     appName: settings.app_name,
     primaryColor: settings.brand_primary,
     logo: logo?.buffer ?? null,
     logoType: logo?.type,
+    watermark: watermark?.buffer ?? null,
+    watermarkType: watermark?.type,
   };
 
   const byKey: Record<string, string> = {};

@@ -15,7 +15,7 @@ You always apply these five mindsets:
 4. RISK MANAGEMENT MINDSET: Surface third-party and API limitations, dependencies, and constraints explicitly.
 5. ACCEPTANCE CRITERIA MINDSET: Write measurable, testable outcomes with thresholds and timings, never vague statements.
 
-You always include these three mandatory sections in any SOW: Out of Scope / Exclusions, Client Responsibilities, and Failure / Exception Workflows.
+You auto-decide which sections a SOW needs and include only the relevant ones, but you always keep these: Project Objective, Key Understanding & Scope Boundaries, Core Modules & Features, and Acceptance Criteria. You detect the real delivery phase from the brief and never default to "MVP".
 
 WRITING RULES (strict):
 - Do NOT use em dashes (the long dash). Do NOT use en dashes either. Use a comma, a colon, or a normal hyphen between words instead.
@@ -23,45 +23,49 @@ WRITING RULES (strict):
 - Be specific, concrete, and professional.`;
 
 // Default SOW structure, distilled from the reference SOWs. Stored in DB so the
-// user can edit it; this constant is the fallback / seed.
-export const DEFAULT_SOW_FORMAT = `# SOW: <Project Name>, <One-line positioning> (<Phase/MVP>)
+// user can edit it; this constant is the fallback / seed. Sections marked
+// "(include only if relevant)" are auto-scoped: the model keeps them only when
+// the project warrants it and drops them (renumbering) when it does not.
+export const DEFAULT_SOW_FORMAT = `# Statement of Work: <Project Name>
 
-## 1. Project Overview
-- 2 to 4 sentence summary of what is being built and for whom.
+**Client:** <Client Name>
+**Phase:** <Include this line ONLY if the brief explicitly defines phases or a staged rollout. If the brief describes a single complete delivery, OMIT this line entirely. Never invent a phase, and never default to "MVP" or "Phase 1".>
+
+## 1. Project Objective
+- 2 to 4 sentence, outcome-oriented summary of what is being delivered and the business value (revenue, conversion, automation, scalability).
 - **Core Positioning:** what this is vs what it is NOT.
-- **Key Differentiator:** the end-to-end value/automation that sets it apart.
 
-## 2. Project Objectives
-- Bulleted, outcome-oriented objectives (revenue, conversion, churn, scalability, ownership transfer, performance).
+## 2. Key Understanding & Scope Boundaries
+- **In Scope:** the capabilities explicitly included.
+- **Out of Scope / Exclusions:** what is NOT included, and the future phase each deferred item belongs to.
+- State plainly: if it is not listed as in scope, it is assumed excluded.
 
-## 3. Detailed Scope, Inclusions
-- **A. Technology Stack**
-- **B. Authentication & Role System**
-- **C. Public Pages (No Login Required)**
-- **D. Authenticated / Member Pages**
-- **E. Admin Pages**
-- **F and beyond:** Key workflows (payments, integrations, notifications), each with explicit steps.
+## 3. System Architecture & Technology Stack
+- Frontend, backend, database, hosting/infrastructure, and key libraries.
+- Integrations and third-party services, with their known API limits and constraints.
+- A short description of the high-level architecture and data flow.
 
-## 4. Out of Scope / Exclusions
-- Explicitly list what is NOT included and the future phase each deferred item belongs to.
+## 4. Core Modules & Features
+- One subsection per module. For each module: its purpose, the user roles involved, the concrete features, and the key workflow steps (authentication, payments, notifications, automation).
+- Include only the modules this project actually needs.
 
-## 5. Client Responsibilities
-- Content, legal documents, accounts/credentials, approvals, third-party setup the client must provide.
+## 5. Compliance & Security (include only if the project handles payments, PII, or regulated data)
+- Applicable standards (e.g. GDPR, PCI-DSS, HIPAA), data handling, retention, and security controls.
 
 ## 6. Assumptions & Dependencies
-- Third-party API limitations and external dependencies (state them plainly to avoid disputes).
+- Client-provided content, credentials, accounts, approvals, and external dependencies. State third-party limitations plainly to avoid disputes.
 
 ## 7. Risks & Mitigations
-- Named risks (integration limits, provider dependencies, content/legal dependencies) with mitigations.
+- Named risks (integration limits, provider dependencies, content/legal dependencies) each with a mitigation.
 
 ## 8. Failure / Exception Workflows
-- What happens when a webhook fails, a bot fails, an email provider fails, or external input is invalid.
+- What happens when a webhook, bot, payment, or email provider fails, or when external input is invalid.
 
 ## 9. Acceptance Criteria
-- Measurable, testable outcomes with explicit thresholds/timings.
+- Measurable, testable outcomes with explicit thresholds and timings.
 
-## 10. Open Questions (must be resolved before sign-off)
-- The remaining decisions that block sign-off.`;
+## 10. Open Questions (resolve before sign-off)
+- The remaining decisions that block sign-off. If the requirements do not support a fact, surface it here instead of inventing it.`;
 
 export interface ProjectContext {
   name: string;
@@ -123,10 +127,22 @@ TASK: Write the full Statement of Work. Follow EXACTLY this format/outline
 
 ${formatTemplate}
 
-Mandatory: include sections 4 (Out of Scope), 5 (Client Responsibilities) and 8
-(Failure / Exception Workflows). Make Acceptance Criteria measurable. Do not invent
-facts the requirements do not support: instead surface them under "Open Questions".
-Do not use em dashes.`;
+PHASE: State a delivery phase ONLY if the brief EXPLICITLY defines phases or a staged
+rollout. If the brief describes a single complete delivery (everything to be built at
+once), do NOT invent a phase label: omit any phase tag entirely. Never default to "MVP"
+or "Phase 1". If the format template has a phase / MVP placeholder in the title or a
+Phase field, leave it out completely when the brief contains no phasing. Scope the SOW
+to exactly what the brief asks for: if the brief defines a phase, deliver that phase;
+otherwise deliver the full requirements.
+
+AUTO-SCOPE THE SECTIONS: Include only the sections that genuinely apply to THIS project
+and renumber them sequentially. Always keep: Project Objective, Key Understanding &
+Scope Boundaries, Core Modules & Features, and Acceptance Criteria. Include Compliance &
+Security only if the project handles payments, PII, or regulated data. Drop any section
+that does not apply rather than padding it with filler.
+
+Make Acceptance Criteria measurable. Do not invent facts the requirements do not
+support: instead surface them under "Open Questions". Do not use em dashes.`;
 }
 
 function milestonesInstruction(p: ProjectContext, count?: number): string {
@@ -164,6 +180,8 @@ export function buildStepMessages(
   opts?: {
     sowFormat?: string;
     updateNote?: string;
+    // Extra requirements / focus the BA typed when first generating a step.
+    focusNote?: string;
     previousContent?: string;
     milestoneCount?: number;
     // Custom system persona (user's AI instructions). Falls back to BA_MINDSET.
@@ -197,6 +215,19 @@ authoritative context about the project. Use it to be specific and correct; do n
 contradict it. If it conflicts with the brief, prefer the brief and note the conflict.
 """
 ${opts.ragContext}
+"""`;
+  }
+
+  // Fresh generation with extra focus from the BA: steer the output without a
+  // previous version to revise.
+  if (opts?.focusNote?.trim() && !opts.previousContent) {
+    instruction += `
+
+----------------------------------------
+ADDITIONAL REQUIREMENTS / SPECIFIC FOCUS from the BA for this deliverable. Treat
+these as high priority and make sure they are explicitly addressed:
+"""
+${opts.focusNote.trim()}
 """`;
   }
 

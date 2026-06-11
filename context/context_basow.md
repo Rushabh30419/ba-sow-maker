@@ -126,3 +126,104 @@ TASK_COMPLETED
 ## Next Step: User reviews on their npm run dev (:3000). Restart Docker app if running the container build.
 
 TASK_COMPLETED
+
+## Task: Fix missing document header + backside watermark in exported .docx, add user uploads
+## Action: Diagnosed why brand header logo + backside watermark were missing in exports. Found 3 causes: (1) .dockerignore excluded `assets`, (2) Dockerfile runner stage never copied `assets/` so readBrand() returned null at runtime, (3) buildHeader() suppressed the watermark whenever a custom logo was set. Fixed all three; added a user-uploadable backside watermark (watermark_url setting) wired through settings.ts, export route, DocxBrand, and the settings UI.
+## Result: docx.ts now renders the watermark independently of the logo (custom wins, else bundled). settings.ts has watermark_url key (default ""). Export route decodes watermark data URL into DocxBrand. Settings page has an "Upload watermark" control. Dockerfile copies /app/assets; .dockerignore no longer excludes assets. tsc --noEmit passes.
+## Decision: Reused logo_url as the document header (clarified in UI). Watermark stored as data URL in user_settings (no DB migration needed - key/value model).
+## Next Step: Rebuild Docker image to pick up the assets copy; verify a real export in the running app.
+
+TASK_COMPLETED
+
+## Task: Fix 502 timeouts on /generate (long SOW step)
+## Action: Diagnosed ~300s 502s as Apache global `Timeout 300` (apache2.conf:92) cutting off long generations. App-side: maxDuration was a no-op self-hosted (120), AI fetch calls had no timeout, continuation loop hardcoded to 5. Added AbortController-based `fetchWithTimeout` (AI_REQUEST_TIMEOUT_MS, default 120s) and configurable continuation cap (AI_MAX_CONTINUATIONS, default 5) in src/lib/ai.ts; bumped route maxDuration to 600.
+## Result: tsc --noEmit passes. Provided user a sudo one-liner to raise Apache global Timeout->600 + add ProxyTimeout 600 (user runs it; root-owned file).
+## Decision: Timeout bump is a band-aid; real durability comes from per-call AbortController so a hung provider fails fast instead of hanging until proxy 502.
+## Next Step: User to run Apache reload command; consider streaming responses for very long SOWs.
+
+TASK_COMPLETED
+
+## Task: Rework SOW prompt/template + DOCX formatting, rebuild app
+## Action: settings.ts DEFAULT_AI_INSTRUCTIONS: added phase-detection (no MVP default) + auto-decide sections. prompts.ts: replaced DEFAULT_SOW_FORMAT with new structure (1 Project Objective, 2 Key Understanding & Scope Boundaries, 3 System Architecture & Technology Stack, 4 Core Modules & Features, 5 Compliance [auto], 6 Assumptions, 7 Risks, 8 Failure Workflows, 9 Acceptance Criteria, 10 Open Questions); updated sowInstruction auto-scope/phase rules; updated BA_MINDSET. docx.ts: all headings black (#000000, removed brand headingColor + unused hex()), each "## " section starts on new page (pageBreakBefore, first section shares title page), title spacing.before 0->360.
+## Result: tsc clean. Discovered the live app on :3000 is Docker container ba-sow-maker-app-1 (production build, source baked in), NOT host npm. Killed a stale host `npm run dev` duplicate (was not bound to 3000). Rebuilt via `docker compose up -d --build app`; container Ready, :3000 -> HTTP 307.
+## Decision: Production container needs rebuild (no HMR). New defaults only apply to users who have NOT saved custom ai_instructions/sow_format; existing custom settings must use "Reset to default" in /settings to pick up the new template.
+## Next Step: User verifies a fresh SOW generation + DOCX export (black headers, page-per-section, phase not forced to MVP).
+
+TASK_COMPLETED
+
+## Task: Fix spurious "Phase 1" label in SOW title
+## Action: Traced project b11403e2 SOW. Brief (Unified VPS Client Portal) has NO phasing — full scope. Found root cause: user's saved `sow_format` (user_settings DB) title line `# SOW: <Name>, <positioning> (<Phase/MVP>)` forces a phase tag; model filled it "Full Phase 1 Implementation". Prompt PHASE rule also said "detect phase, don't default MVP" listing Phase 1. Fixed prompts.ts (DEFAULT_SOW_FORMAT phase line + sowInstruction PHASE rule) to only label a phase when brief explicitly defines phasing, never invent Phase 1/MVP. Updated saved sow_format title to make phase parenthetical conditional.
+## Result: Code + saved template fixed. SOW body was already full scope (correct); only title was mislabeled.
+## Decision: Did not auto-regenerate existing SOW (billable AI call, user UI action). User should hit Regenerate on the SOW step to drop the bad title.
+## Next Step: User regenerates SOW step to apply fixed template.
+
+TASK_COMPLETED
+
+## Task: Fix create-page upload + editor + generate focus prompt + 120s timeout
+## Action:
+- ai.ts: REQUEST_TIMEOUT_MS default 120s -> 300s (reasoning models slow). Added AI_REQUEST_TIMEOUT_MS=300000 to .env.local.
+- RichTextEditor.tsx: skip setContent sync while editor.isFocused (cursor-reset bug = "can't write properly").
+- prompts.ts: new focusNote opt injects "ADDITIONAL REQUIREMENTS / SPECIFIC FOCUS" for fresh gens.
+- generate/route.ts: read body.focusNote, pass through.
+- projects/[id]/page.tsx: focusNote state + textarea in empty state asking "additional requirements/specifics to focus on", sent on fresh generate; reset on tab change/success.
+- projects/new/page.tsx: multi-file upload UI (de-dup, remove, size), uploads to /documents after project create, progress on button.
+## Result: tsc --noEmit clean.
+## Decision: Upload after create (documents API needs project id). Reused updateNote pattern but separate focusNote so fresh gens get steering without previousContent.
+## Next Step: User test generate with MiniMax-M2.7 to confirm 300s enough; if Apache proxy Timeout also 120s, raise that too.
+
+TASK_COMPLETED
+
+## Task: Live model dropdown + sidebar "Add client info"
+## Action:
+- New route /api/providers/[key]/models: server-side GET {baseUrl}/models (Bearer or x-api-key), returns model ids, default first, falls back to configured default on error.
+- new/page.tsx + projects/[id]/page.tsx: model override text input -> <select> populated from /models, "Provider default" option, spinner while loading; detail keeps stale saved model selectable.
+- projects/[id]/page.tsx sidebar: "Add client info" box = note textarea (appends to brief with dated separator -> in every future gen) + multi-file attach (POST /documents -> RAG, auto-retrieved).
+## Result: tsc --noEmit clean.
+## Decision: Notes append to requirements (always in prompt) vs docs go to RAG (retrieved). Both feed generation. Model list fetched per provider change.
+## Next Step: User add MiniMax key -> open project -> model dropdown should auto-fill from MiniMax /models.
+
+TASK_COMPLETED
+
+## Task: Brief textarea (keyboard typing broken) + uploads not showing
+## Action:
+- Replaced TipTap RichTextEditor with plain <textarea> for brief in new/page.tsx and projects/[id]/page.tsx (edit). TipTap swallowed keyboard input (only paste worked). Brief is plain text; render path already handles plain (whitespace-pre-wrap). Removed RichTextEditor imports + hasText helper (now requirements.trim()).
+- DocumentsPanel: added reloadSignal prop; useEffect reloads on change.
+- projects/[id]/page.tsx: docsRefresh state; sidebar uploadSidebarFiles bumps it + switches to Documents tab so uploaded files show immediately.
+## Result: tsc --noEmit clean.
+## Decision: textarea over fixing TipTap = reliable keyboard input, less moving parts. Sidebar upload now visibly lands in Documents tab.
+## Next Step: User restart dev server, retest typing in brief + sidebar attach -> Documents tab shows file.
+
+TASK_COMPLETED
+
+## Task: Re-add rich editor to brief (reliable typing)
+## Action:
+- New component RichEditor.tsx: contentEditable + execCommand toolbar (bold/italic/underline/h2/ul/ol/quote/clear). Syncs DOM only when document.activeElement !== el (never during typing) -> no keyboard swallow / cursor reset. Emits innerHTML; "<br>" treated as empty.
+- globals.css: .rich-editor:empty::before placeholder.
+- new/page.tsx + projects/[id]/page.tsx: brief textarea -> RichEditor. Restored hasText() for new-page validation.
+- Old TipTap RichTextEditor.tsx now unused (left in place, harmless).
+- Rebuilt docker app image, restarted. /login 200.
+## Result: tsc clean, build+container up on :3000.
+## Decision: contentEditable over TipTap to guarantee typing works.
+## Next Step: User hard-refresh, test type+format in brief.
+
+TASK_COMPLETED
+
+## Task: Brief editor still "can't type" -> switch to native textarea + markdown toolbar
+## Action:
+- Diagnosed: no global key handler in code; paste worked but keyboard didn't => controlled-contentEditable React trap. contentEditable abandoned.
+- Rewrote RichEditor.tsx as native <textarea> + markdown toolbar (wrap ** / *, prefixLines ## - 1. >). Brief stored as markdown (generator asPlain + renderer handle it). Keyboard input native, cannot be swallowed.
+- Ports: 3000=docker(prod), 3001=host next dev. User on 3000.
+- Rebuilt docker app, /login 200.
+## Result: tsc clean, deployed.
+## Decision: native textarea = guaranteed typeable; markdown toolbar gives formatting without contentEditable risk.
+## Next Step: If still cannot type in native textarea -> browser extension or hydration crash; need DevTools console errors.
+
+TASK_COMPLETED
+
+## Task: Update Docker — embedded/non-embedded start + 10000-series ports
+## Action: Split embeddings into compose `embedded` profile; dropped hard depends_on. Remapped ports to 10000 series (app 10000, pg 15432, embeddings 18080). Synced .env/.env.local/.env.example/README.
+## Result: `docker compose up -d --build` = db+app (remote embeddings). `docker compose --profile embedded up -d --build` = adds local bge-m3. Validated via `docker compose config`.
+## Decision: Use compose profiles instead of separate files; keep embedded defaults (local + http://embeddings:80) so profile #2 works out of box.
+## Next Step: User sets remote EMBEDDINGS_PROVIDER+key in .env for command #1, or just runs command #2.
+
+TASK_COMPLETED

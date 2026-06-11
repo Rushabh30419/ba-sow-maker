@@ -7,6 +7,7 @@ type Settings = {
   ai_instructions: string;
   app_name: string;
   logo_url: string;
+  watermark_url: string;
   brand_primary: string;
   brand_secondary: string;
   brand_accent: string;
@@ -17,6 +18,7 @@ const EMPTY: Settings = {
   ai_instructions: "",
   app_name: "",
   logo_url: "",
+  watermark_url: "",
   brand_primary: "#7c3aed",
   brand_secondary: "#9333ea",
   brand_accent: "#06b6d4",
@@ -30,6 +32,7 @@ export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const logoRef = useRef<HTMLInputElement>(null);
+  const watermarkRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     fetch("/api/settings")
@@ -45,13 +48,13 @@ export default function SettingsPage() {
     setS((cur) => ({ ...cur, [key]: value }));
   }
 
-  function onLogoFile(file: File) {
+  function onImageFile(file: File, key: "logo_url" | "watermark_url") {
     if (file.size > 1.5 * 1024 * 1024) {
-      alert("Logo must be under 1.5 MB.");
+      alert("Image must be under 1.5 MB.");
       return;
     }
     const reader = new FileReader();
-    reader.onload = () => set("logo_url", String(reader.result));
+    reader.onload = () => set(key, String(reader.result));
     reader.readAsDataURL(file);
   }
 
@@ -89,7 +92,7 @@ export default function SettingsPage() {
                 <i className="fa-solid fa-palette mr-2"></i>Branding
               </h1>
               <p className="text-white/80 text-sm mt-1">
-                Your logo and colors are applied across the app and to every exported document.
+                Your logo, document header, watermark and colors are applied across the app and to every exported document.
               </p>
             </div>
 
@@ -114,7 +117,7 @@ export default function SettingsPage() {
                   </label>
                   <div className="flex gap-2">
                     <input ref={logoRef} type="file" accept="image/*" className="hidden"
-                      onChange={(e) => { const f = e.target.files?.[0]; if (f) onLogoFile(f); e.target.value=""; }} />
+                      onChange={(e) => { const f = e.target.files?.[0]; if (f) onImageFile(f, "logo_url"); e.target.value=""; }} />
                     <button onClick={() => logoRef.current?.click()}
                       className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
                       <i className="fa-solid fa-cloud-arrow-up mr-1"></i> Upload logo
@@ -138,7 +141,46 @@ export default function SettingsPage() {
                   disabled={s.logo_url.startsWith("data:")}
                   placeholder="/logo.svg or https://…"
                 />
+                <span className="mt-1 block text-xs text-slate-400">
+                  This logo also appears as the header on every exported document.
+                </span>
               </label>
+
+              {/* ── Document backside watermark ─────────────────────── */}
+              <div className="border-t border-slate-100 pt-6">
+                <div className="flex items-center gap-5">
+                  {s.watermark_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={s.watermark_url} alt="watermark" className="h-16 w-16 rounded-xl border border-slate-200 object-contain p-1 bg-slate-50" />
+                  ) : (
+                    <div className="h-16 w-16 rounded-xl border border-dashed border-slate-300 flex items-center justify-center text-slate-300">
+                      <i className="fa-solid fa-stamp text-xl"></i>
+                    </div>
+                  )}
+                  <div className="flex-1 space-y-2">
+                    <div>
+                      <span className="block text-sm font-semibold text-slate-700">Document backside watermark</span>
+                      <span className="block text-xs text-slate-400">
+                        Faint image floated behind every page of exported documents. Leave empty to use the bundled brand watermark.
+                      </span>
+                    </div>
+                    <div className="flex gap-2">
+                      <input ref={watermarkRef} type="file" accept="image/*" className="hidden"
+                        onChange={(e) => { const f = e.target.files?.[0]; if (f) onImageFile(f, "watermark_url"); e.target.value=""; }} />
+                      <button onClick={() => watermarkRef.current?.click()}
+                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                        <i className="fa-solid fa-cloud-arrow-up mr-1"></i> Upload watermark
+                      </button>
+                      {s.watermark_url && (
+                        <button onClick={() => set("watermark_url", "")}
+                          className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-500 hover:bg-slate-50">
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
 
               <div className="grid grid-cols-3 gap-4">
                 {([

@@ -22,7 +22,14 @@ function humanSize(n: number): string {
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
 
-export default function DocumentsPanel({ projectId }: { projectId: string }) {
+export default function DocumentsPanel({
+  projectId,
+  reloadSignal = 0,
+}: {
+  projectId: string;
+  // Bump from the parent to force a reload (e.g. after a sidebar upload).
+  reloadSignal?: number;
+}) {
   const [docs, setDocs] = useState<Doc[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -41,7 +48,7 @@ export default function DocumentsPanel({ projectId }: { projectId: string }) {
 
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, reloadSignal]);
 
   async function upload(file: File) {
     setUploading(true);

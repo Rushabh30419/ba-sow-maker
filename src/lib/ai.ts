@@ -70,6 +70,46 @@ function removeEmDashes(s: string): string {
 const CONTINUE_MSG =
   "Continue the deliverable from exactly where you stopped. Do not repeat any text you already wrote, and do not add any preface. Continue mid-sentence if needed.";
 
+// Per-request timeout for a single provider call. A hung provider otherwise
+// keeps the HTTP request alive until the upstream proxy kills it with a 502.
+// Reasoning models (MiniMax-M2, DeepSeek-R1) spend minutes on hidden thinking
+// before the first token, so 120s was far too short. Override with
+// AI_REQUEST_TIMEOUT_MS (default 300s).
+const REQUEST_TIMEOUT_MS = Number(process.env.AI_REQUEST_TIMEOUT_MS) || 300_000;
+
+// How many times we re-prompt the model to continue a length-truncated answer.
+// Each attempt is a full provider call, so keep this bounded. Override with
+// AI_MAX_CONTINUATIONS (default 5).
+const MAX_CONTINUATIONS = Math.max(
+  1,
+  Number(process.env.AI_MAX_CONTINUATIONS) || 5
+);
+
+// fetch() with an AbortController-backed timeout so a slow/hung provider fails
+// fast with a clear error instead of hanging for minutes.
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  label: string
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") {
+      throw new Error(
+        `${label} request timed out after ${Math.round(
+          REQUEST_TIMEOUT_MS / 1000
+        )}s.`
+      );
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function callOpenAICompatible(
   provider: ResolvedProvider,
   model: string,
@@ -80,20 +120,24 @@ async function callOpenAICompatible(
 
   // Continue automatically while the model stops because it hit the token
   // limit, so long SOWs are never returned half-finished.
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const res = await fetch(`${trimSlash(provider.baseUrl)}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${provider.apiKey}`,
+  for (let attempt = 0; attempt < MAX_CONTINUATIONS; attempt++) {
+    const res = await fetchWithTimeout(
+      `${trimSlash(provider.baseUrl)}/chat/completions`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${provider.apiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          messages: convo,
+          temperature: 0.6,
+          max_tokens: provider.maxTokens,
+        }),
       },
-      body: JSON.stringify({
-        model,
-        messages: convo,
-        temperature: 0.6,
-        max_tokens: provider.maxTokens,
-      }),
-    });
+      provider.label
+    );
 
     if (!res.ok) {
       throw new Error(
@@ -133,22 +177,26 @@ async function callAnthropic(
     .map((m) => ({ role: m.role, content: m.content }));
 
   let full = "";
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const res = await fetch(`${trimSlash(provider.baseUrl)}/messages`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": provider.apiKey,
-        "anthropic-version": "2023-06-01",
+  for (let attempt = 0; attempt < MAX_CONTINUATIONS; attempt++) {
+    const res = await fetchWithTimeout(
+      `${trimSlash(provider.baseUrl)}/messages`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": provider.apiKey,
+          "anthropic-version": "2023-06-01",
+        },
+        body: JSON.stringify({
+          model,
+          system,
+          messages: turns,
+          max_tokens: provider.maxTokens,
+          temperature: 0.6,
+        }),
       },
-      body: JSON.stringify({
-        model,
-        system,
-        messages: turns,
-        max_tokens: provider.maxTokens,
-        temperature: 0.6,
-      }),
-    });
+      provider.label
+    );
 
     if (!res.ok) {
       throw new Error(

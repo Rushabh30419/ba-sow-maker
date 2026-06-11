@@ -6,7 +6,7 @@ import Markdown from "@/components/Markdown";
 import QuestionsView from "@/components/QuestionsView";
 import ChatPanel from "@/components/ChatPanel";
 import DocumentsPanel from "@/components/DocumentsPanel";
-import RichTextEditor from "@/components/RichTextEditor";
+import RichEditor from "@/components/RichEditor";
 
 interface Step {
   stepKey: string;
@@ -66,6 +66,8 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
   const [busyAction, setBusyAction] = useState<"" | "generate" | "regenerate" | "update">("");
   const [error, setError] = useState("");
   const [updateNote, setUpdateNote] = useState("");
+  // Optional extra requirements / focus the user types before a fresh generation.
+  const [focusNote, setFocusNote] = useState("");
   const [copied, setCopied] = useState("");
   const [editing, setEditing] = useState(false);
   const [reqDraft, setReqDraft] = useState("");
@@ -74,6 +76,14 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
   const [selectedVersion, setSelectedVersion] = useState<number | null>(null);
   const [msMode, setMsMode] = useState<"auto" | "fixed">("auto");
   const [msNum, setMsNum] = useState(6);
+  // Live model list for the selected provider (fetched from its /models API).
+  const [models, setModels] = useState<string[]>([]);
+  const [modelsLoading, setModelsLoading] = useState(false);
+  // "Add client info" sidebar box: new details/notes + quick document upload.
+  const [addNote, setAddNote] = useState("");
+  const [addBusy, setAddBusy] = useState(false);
+  // Bumped to force the Documents panel to reload after a sidebar upload.
+  const [docsRefresh, setDocsRefresh] = useState(0);
 
   const reload = useCallback(async () => {
     const res = await fetch(`/api/projects/${id}`);
@@ -89,6 +99,21 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
       .then((r) => r.json())
       .then((d) => setProviders(d.providers || []));
   }, [reload]);
+
+  // When the project's provider changes, pull its live model list.
+  useEffect(() => {
+    const key = project?.provider;
+    if (!key) {
+      setModels([]);
+      return;
+    }
+    setModelsLoading(true);
+    fetch(`/api/providers/${key}/models`)
+      .then((r) => r.json())
+      .then((d) => setModels(d.models || []))
+      .catch(() => setModels([]))
+      .finally(() => setModelsLoading(false));
+  }, [project?.provider]);
 
   const stepMap = useMemo(() => {
     const m: Record<string, Step> = {};
@@ -142,18 +167,58 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
         body: JSON.stringify({
           stepKey: activeTab,
           updateNote: withUpdate ? updateNote : undefined,
+          focusNote: !withUpdate ? focusNote.trim() || undefined : undefined,
           milestoneCount: activeTab === "milestones" && msMode === "fixed" ? msNum : undefined,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Generation failed");
       setUpdateNote("");
+      setFocusNote("");
       await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Generation failed");
     } finally {
       setBusy(false);
       setBusyAction("");
+    }
+  }
+
+  // Append a new client detail to the brief so every future generation sees it.
+  async function addClientNote() {
+    const note = addNote.trim();
+    if (!note || !project) return;
+    setAddBusy(true);
+    const stamp = new Date().toLocaleDateString();
+    const block = `\n\n--- Client update (${stamp}) ---\n${note}`;
+    const next = (project.requirements || "") + block;
+    try {
+      await patch({ requirements: next });
+      setAddNote("");
+    } finally {
+      setAddBusy(false);
+    }
+  }
+
+  // Quick-upload client documents straight from the sidebar (RAG knowledge base,
+  // automatically retrieved during generation).
+  async function uploadSidebarFiles(list: FileList | null) {
+    if (!list || list.length === 0) return;
+    setAddBusy(true);
+    try {
+      for (const f of Array.from(list)) {
+        const fd = new FormData();
+        fd.append("file", f);
+        await fetch(`/api/projects/${id}/documents`, { method: "POST", body: fd }).catch(
+          () => null
+        );
+      }
+      setFlash("Documents added");
+      setTimeout(() => setFlash(""), 1500);
+      setDocsRefresh((n) => n + 1);
+      setActiveTab("documents"); // show the user the uploaded files
+    } finally {
+      setAddBusy(false);
     }
   }
 
@@ -178,6 +243,7 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
     setActiveTab(tab);
     setError("");
     setUpdateNote("");
+    setFocusNote("");
     setSelectedVersion(null);
   }
 
@@ -267,11 +333,11 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
           </div>
           {editing ? (
             <div className="space-y-2">
-              <RichTextEditor
+              <RichEditor
                 value={reqDraft}
                 onChange={setReqDraft}
-                placeholder="Paste or write the project brief..."
                 minHeight="9rem"
+                placeholder="Paste or write the project brief..."
               />
               <button
                 onClick={async () => {
@@ -299,6 +365,53 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
           )}
         </div>
 
+        {/* Add client info — new details/docs received later from the client */}
+        <div className="px-5 py-4 border-b border-slate-100">
+          <h2 className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">
+            <i className="fa-solid fa-circle-plus mr-1"></i> Add client info
+          </h2>
+          <p className="text-[11px] text-slate-400 mb-2 leading-snug">
+            New details or documents from the client. Added here, they are used in
+            every future generation.
+          </p>
+          <textarea
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs resize-none focus:border-violet-500 focus:outline-none"
+            rows={3}
+            value={addNote}
+            onChange={(e) => setAddNote(e.target.value)}
+            placeholder="e.g. Client confirmed they use Google Workspace for calendar/booking…"
+          />
+          <button
+            onClick={addClientNote}
+            disabled={addBusy || !addNote.trim()}
+            className="mt-2 w-full brand-btn rounded-lg px-3 py-1.5 text-xs font-bold disabled:opacity-50"
+          >
+            {addBusy ? (
+              <span className="inline-flex items-center gap-1.5">
+                <SpinnerInline /> Saving...
+              </span>
+            ) : (
+              <span>
+                <i className="fa-solid fa-plus mr-1"></i> Add to brief
+              </span>
+            )}
+          </button>
+          <label className="mt-2 flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 px-3 py-2 text-xs font-medium text-slate-600 transition hover:border-violet-400 hover:bg-violet-50/40">
+            <i className="fa-solid fa-paperclip text-violet-400"></i>
+            Attach document(s)
+            <input
+              type="file"
+              multiple
+              className="hidden"
+              disabled={addBusy}
+              onChange={(e) => {
+                uploadSidebarFiles(e.target.files);
+                e.target.value = "";
+              }}
+            />
+          </label>
+        </div>
+
         {/* AI Engine */}
         <div className="px-5 py-4 border-b border-slate-100">
           <h2 className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-3">
@@ -320,13 +433,25 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
             </select>
           </label>
           <label className="block">
-            <span className="text-xs text-slate-500">Model override</span>
-            <input
+            <span className="text-xs text-slate-500">
+              Model {modelsLoading && <i className="fa-solid fa-spinner fa-spin ml-1"></i>}
+            </span>
+            <select
               className="mt-0.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-violet-500 focus:outline-none"
-              defaultValue={project.model || ""}
-              onBlur={(e) => patch({ model: e.target.value || null })}
-              placeholder="default"
-            />
+              value={project.model || ""}
+              onChange={(e) => patch({ model: e.target.value || null })}
+            >
+              <option value="">Provider default</option>
+              {/* Keep a stale saved model selectable even if not in the live list. */}
+              {project.model && !models.includes(project.model) && (
+                <option value={project.model}>{project.model}</option>
+              )}
+              {models.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
           </label>
         </div>
 
@@ -467,7 +592,9 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
           )}
 
           {/* ---- DOCUMENTS TAB (RAG knowledge base) ---- */}
-          {activeTab === "documents" && <DocumentsPanel projectId={id} />}
+          {activeTab === "documents" && (
+            <DocumentsPanel projectId={id} reloadSignal={docsRefresh} />
+          )}
 
           {/* ---- CHAT TAB (RAG-grounded, multiple named contexts) ---- */}
           {activeTab === "chat" && <ChatPanel projectId={id} />}
@@ -541,9 +668,22 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
                       <i className={TABS.find((t) => t.key === activeTab)?.icon}></i>
                     </div>
                     <p className="text-lg font-semibold text-slate-700 mb-2">Not generated yet</p>
-                    <p className="text-sm text-slate-500 mb-6">
+                    <p className="text-sm text-slate-500 mb-5">
                       Click below to generate this deliverable
                     </p>
+                    <div className="mx-auto mb-5 max-w-lg text-left">
+                      <label className="mb-1.5 block text-xs font-bold text-slate-600">
+                        <i className="fa-solid fa-bullseye mr-1 brand-text"></i>
+                        Any additional requirements or specific details to focus on?
+                        <span className="ml-1 font-normal text-slate-400">(optional)</span>
+                      </label>
+                      <textarea
+                        className="h-24 w-full resize-none rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-violet-500 focus:outline-none"
+                        value={focusNote}
+                        onChange={(e) => setFocusNote(e.target.value)}
+                        placeholder="e.g. Emphasise WhatsApp Business API limits, GA4 + GTM setup, and the secure document vault permissions…"
+                      />
+                    </div>
                     <button
                       onClick={() => generate(false)}
                       disabled={busy}

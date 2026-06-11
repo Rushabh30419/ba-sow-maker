@@ -27,6 +27,9 @@ RUN groupadd --system --gid 1001 nodejs \
 
 # Standalone output + static assets + public dir.
 COPY --from=builder /app/public ./public
+# Brand assets (wordmark + backside watermark) read at runtime by the .docx
+# exporter via fs. Not traced by Next standalone, so copy them explicitly.
+COPY --from=builder /app/assets ./assets
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 # Prisma schema + engine + generated client are needed at runtime for migrations.
