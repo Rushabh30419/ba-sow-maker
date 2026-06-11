@@ -10,7 +10,7 @@ export async function GET() {
   }
   const fullUser = await import("@/lib/prisma").then((m) =>
     m.prisma.user.findUnique({
-      where: { id: user.sub as string },
+      where: { id: (user as Record<string, unknown>).sub as string },
       select: { id: true, email: true, name: true, role: true },
     })
   );

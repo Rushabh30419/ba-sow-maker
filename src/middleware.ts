@@ -4,7 +4,7 @@ import { SESSION_COOKIE } from "@/lib/auth-constants";
 
 // Routes that do NOT require a session.
 const PUBLIC_PATHS = ["/login", "/register"];
-const PUBLIC_API_PREFIXES = ["/api/auth/"];
+const PUBLIC_API_PREFIXES = ["/api/auth/", "/api/admin/seed"];
 
 function isPublic(pathname: string): boolean {
   if (PUBLIC_PATHS.includes(pathname)) return true;

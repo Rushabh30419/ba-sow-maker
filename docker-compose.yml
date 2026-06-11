@@ -70,18 +70,13 @@ services:
       db:
         condition: service_healthy
     environment:
-      # Inside the compose network the DB host is the service name `db`.
       DATABASE_URL: postgresql://${POSTGRES_USER:-basow}:${POSTGRES_PASSWORD:-basow}@db:5432/${POSTGRES_DB:-ba_sow_maker}?schema=public
       AUTH_SECRET: ${AUTH_SECRET:-change-me-in-production}
       AI_MAX_TOKENS: ${AI_MAX_TOKENS:-16000}
-      # Embeddings (RAG). Defaults assume the embedded `embeddings` service
-      # (start command #2). To use a remote provider instead (start command #1),
-      # override EMBEDDINGS_PROVIDER / EMBEDDINGS_BASE_URL / key in your .env.
       EMBEDDINGS_PROVIDER: ${EMBEDDINGS_PROVIDER:-local}
       EMBEDDINGS_BASE_URL: ${EMBEDDINGS_BASE_URL:-http://embeddings:80}
       EMBEDDINGS_MODEL: ${EMBEDDINGS_MODEL:-BAAI/bge-m3}
       EMBEDDINGS_DIM: ${EMBEDDINGS_DIM:-1024}
-      # AI providers (only the ones you set become available).
       ZAI_API_KEY: ${ZAI_API_KEY:-}
       ZAI_BASE_URL: ${ZAI_BASE_URL:-}
       ZAI_MODEL: ${ZAI_MODEL:-}
@@ -89,19 +84,32 @@ services:
       MINIMAX_BASE_URL: ${MINIMAX_BASE_URL:-}
       MINIMAX_MODEL: ${MINIMAX_MODEL:-}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_BASE_URL: ${OPENROUTER_BASE_URL:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_BASE_URL: ${GROQ_BASE_URL:-}
+      GROQ_MODEL: ${GROQ_MODEL:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_BASE_URL: ${ANTHROPIC_BASE_URL:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      BRAVE_API_KEY: ${BRAVE_API_KEY:-}
+      WEB_SEARCH_PROVIDER: ${WEB_SEARCH_PROVIDER:-tavily}
+      WEB_SEARCH_DAILY_LIMIT: ${WEB_SEARCH_DAILY_LIMIT:-50}
+      PDF_EXPORT_ENABLED: ${PDF_EXPORT_ENABLED:-true}
       NEXT_PUBLIC_APP_NAME: ${NEXT_PUBLIC_APP_NAME:-BA SOW Maker}
     ports:
       - "${APP_PORT:-10000}:3000"
     volumes:
       - uploads:/app/uploads
-    # Push schema (idempotent) then start the standalone server.
-    command: sh -c "node node_modules/prisma/build/index.js db push --skip-generate --accept-data-loss && node server.js"
+    command: sh -c "node node_modules/prisma/build/index.js db push --skip-generate --accept-data-loss && node server.js & sleep 5 && curl -sf http://localhost:3000/api/admin/seed || true && wait"
 
 volumes:
   pgdata:

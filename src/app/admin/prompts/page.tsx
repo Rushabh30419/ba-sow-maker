@@ -47,7 +47,7 @@ export default function AdminPromptsPage() {
   function startEdit(p: PromptData, f: string) {
     setEditing(p.key);
     setField(f);
-    setValue((p as Record<string, unknown>)[f] as string || "");
+    setValue((p as unknown as Record<string, unknown>)[f] as string || "");
   }
 
   async function save() {
@@ -88,7 +88,7 @@ export default function AdminPromptsPage() {
                 </button>
               </div>
             </div>
-            <select value={field} onChange={(e) => { setField(e.target.value); const p = prompts.find((x) => x.key === editing); if (p) setValue((p as Record<string, unknown>)[e.target.value] as string || ""); }}
+            <select value={field} onChange={(e) => { setField(e.target.value); const p = prompts.find((x) => x.key === editing); if (p) setValue((p as unknown as Record<string, unknown>)[e.target.value] as string || ""); }}
               className="mb-3 rounded-lg border border-slate-300 px-3 py-2 text-sm">
               <option value="systemPrompt">System Prompt</option>
               <option value="userTemplate">User Template</option>
