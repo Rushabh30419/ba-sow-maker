@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, serialize } from "@/lib/prisma";
 import { requireUserId, UnauthorizedError } from "@/lib/auth";
+import { createProjectSchema, validateBody } from "@/lib/validation";
+import {
+  decodeCursor,
+  encodeCursor,
+  DEFAULT_PAGE_SIZE,
+} from "@/lib/pagination";
 
 export const dynamic = "force-dynamic";
 
@@ -8,23 +14,52 @@ function unauthorized() {
   return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 }
 
-// List the current user's projects (newest first).
-export async function GET() {
+export async function GET(req: NextRequest) {
   let userId: string;
   try {
     userId = await requireUserId();
   } catch {
     return unauthorized();
   }
+  const cursor = req.nextUrl.searchParams.get("cursor") || undefined;
+  const limit = Math.min(
+    100,
+    Math.max(1, Number(req.nextUrl.searchParams.get("limit")) || DEFAULT_PAGE_SIZE)
+  );
+
+  let cursorWhere: { updatedAt?: { lt: Date }; OR?: [{ updatedAt: { lt: Date } }, { updatedAt: Date; id: { lt: string } }] } | undefined;
+  if (cursor) {
+    const c = decodeCursor(cursor);
+    if (c) {
+      const ts = new Date(c.createdAt);
+      cursorWhere = {
+        OR: [
+          { updatedAt: { lt: ts } },
+          { updatedAt: ts, id: { lt: c.id } },
+        ],
+      };
+    }
+  }
+
   const projects = await prisma.project.findMany({
-    where: { userId },
-    orderBy: { updatedAt: "desc" },
+    where: { userId, ...(cursorWhere || {}) },
+    orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+    take: limit + 1,
     include: { steps: { select: { stepKey: true, version: true } } },
   });
-  return NextResponse.json({ projects: serialize(projects) });
+
+  const hasMore = projects.length > limit;
+  const data = hasMore ? projects.slice(0, limit) : projects;
+  const nextCursor = hasMore
+    ? encodeCursor({ createdAt: data[data.length - 1].updatedAt, id: data[data.length - 1].id })
+    : null;
+
+  return NextResponse.json({
+    projects: serialize(data),
+    nextCursor,
+  });
 }
 
-// Create a project from pasted requirements + chosen provider.
 export async function POST(req: NextRequest) {
   let userId: string;
   try {
@@ -34,20 +69,26 @@ export async function POST(req: NextRequest) {
     throw e;
   }
 
-  const body = await req.json().catch(() => null);
-  if (!body?.name || !String(body.name).trim()) {
-    return NextResponse.json({ error: "name is required" }, { status: 400 });
+  const raw = await req.json().catch(() => null);
+  if (!raw) return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+
+  let body;
+  try {
+    body = validateBody(createProjectSchema, raw);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Invalid request body";
+    return NextResponse.json({ error: msg }, { status: 400 });
   }
 
   const project = await prisma.project.create({
     data: {
       userId,
-      name: String(body.name).trim(),
-      clientName: body.clientName ? String(body.clientName).trim() : null,
-      requirements: body.requirements ? String(body.requirements) : null,
-      provider: body.provider ? String(body.provider) : null,
-      model: body.model ? String(body.model) : null,
-      logoUrl: body.logoUrl ? String(body.logoUrl) : null,
+      name: body.name,
+      clientName: body.clientName || null,
+      requirements: body.requirements || null,
+      provider: body.provider || null,
+      model: body.model || null,
+      logoUrl: body.logoUrl || null,
       status: "draft",
     },
   });

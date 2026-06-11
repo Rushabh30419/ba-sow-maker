@@ -13,6 +13,7 @@ interface Me {
   id: string;
   email: string;
   name: string | null;
+  role?: string;
 }
 
 export default function Navbar() {
@@ -39,8 +40,7 @@ export default function Navbar() {
       .catch(() => {});
   }, [pathname]);
 
-  // No chrome on the auth screens.
-  if (pathname === "/login" || pathname === "/register") return null;
+  if (pathname === "/login" || pathname === "/register" || pathname.startsWith("/admin")) return null;
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -49,13 +49,13 @@ export default function Navbar() {
   }
 
   const initial = (me?.name || me?.email || "?").charAt(0).toUpperCase();
+  const isAdmin = me?.role === "admin";
 
   return (
     <header className="sticky top-0 z-50 brand-gradient shadow-lg">
       <div className="w-full px-4 sm:px-6 py-3">
         <div className="flex items-center justify-between">
           <a href="/projects" className="flex items-center gap-2.5 group">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={brand.logo_url}
               alt=""
@@ -100,6 +100,11 @@ export default function Navbar() {
                         <p className="text-sm font-semibold text-ink truncate">{me.name || "Account"}</p>
                         <p className="text-xs text-slate-500 truncate">{me.email}</p>
                       </div>
+                      {isAdmin && (
+                        <a href="/admin" className="block px-4 py-2.5 text-sm text-violet-600 hover:bg-violet-50">
+                          <i className="fa-solid fa-shield-halved mr-2"></i> Admin Panel
+                        </a>
+                      )}
                       <a href="/settings" className="block px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50">
                         <i className="fa-solid fa-gear mr-2 text-slate-400"></i> Settings
                       </a>

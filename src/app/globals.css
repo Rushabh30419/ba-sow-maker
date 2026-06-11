@@ -103,22 +103,6 @@ body {
 .brand-btn:hover { filter: brightness(1.05); box-shadow: 0 8px 24px -8px var(--brand-primary); }
 .brand-btn:disabled { opacity: .5; filter: none; box-shadow: none; }
 
-/* ── TipTap rich text editor ─────────────────────────────────────────────── */
-.tiptap { @apply text-sm leading-relaxed text-slate-700 min-h-[8rem] outline-none; }
-.tiptap:focus { outline: none; }
-.tiptap p { @apply my-1.5; }
-.tiptap h1 { @apply text-xl font-bold mt-3 mb-1.5 text-ink; }
-.tiptap h2 { @apply text-lg font-semibold mt-3 mb-1.5 text-ink; }
-.tiptap h3 { @apply text-base font-semibold mt-2 mb-1 text-slate-800; }
-.tiptap ul { @apply list-disc pl-6 my-1.5 space-y-0.5; }
-.tiptap ol { @apply list-decimal pl-6 my-1.5 space-y-0.5; }
-.tiptap strong { @apply font-semibold text-ink; }
-.tiptap code { @apply bg-slate-100 px-1 py-0.5 rounded text-[0.85em]; }
-.tiptap blockquote { @apply border-l-4 border-slate-200 pl-3 italic text-slate-500 my-2; }
-.tiptap p.is-editor-empty:first-child::before {
-  content: attr(data-placeholder);
-  @apply text-slate-400 float-left h-0 pointer-events-none;
-}
 /* contentEditable (RichEditor) placeholder when truly empty. */
 .rich-editor:empty::before {
   content: attr(data-placeholder);
@@ -136,7 +120,3 @@ body {
   @apply bg-transparent p-0 text-inherit whitespace-pre;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
-.tiptap pre {
-  @apply my-2 rounded-lg bg-slate-900 text-slate-100 p-3 overflow-x-auto text-[0.8rem];
-}
-.tiptap pre code { @apply bg-transparent p-0; }

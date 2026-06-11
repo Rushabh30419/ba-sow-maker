@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, serialize } from "@/lib/prisma";
-import { requireUserId } from "@/lib/auth";
 import { complete, type ChatMessage } from "@/lib/ai";
+import { requireUserId } from "@/lib/auth";
 import { availableProviders } from "@/lib/providers";
 import { getUserSettings } from "@/lib/settings";
 import { retrieve, formatContext } from "@/lib/rag";
 import { stripHtml } from "@/lib/extract";
+import { recordUsage } from "@/lib/usage";
+import { runWebResearch } from "@/lib/websearch";
+import { sendMessageSchema, validateBody } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -26,7 +29,6 @@ async function loadContext(projectId: string, ctxId: string, userId: string) {
   });
 }
 
-// List messages in a context.
 export async function GET(_req: NextRequest, { params }: Ctx) {
   let userId: string;
   try {
@@ -44,7 +46,6 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
   return NextResponse.json({ messages: serialize(messages) });
 }
 
-// Send a message and get a RAG-grounded answer.
 export async function POST(req: NextRequest, { params }: Ctx) {
   let userId: string;
   try {
@@ -55,11 +56,20 @@ export async function POST(req: NextRequest, { params }: Ctx) {
   const ctx = await loadContext(params.id, params.ctxId, userId);
   if (!ctx) return NextResponse.json({ error: "not found" }, { status: 404 });
 
-  const body = await req.json().catch(() => ({}));
-  const content = String(body.content || "").trim();
-  if (!content) return NextResponse.json({ error: "message is required" }, { status: 400 });
+  const raw = await req.json().catch(() => ({}));
+  let body;
+  try {
+    body = validateBody(sendMessageSchema, raw);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Invalid request body";
+    return NextResponse.json({ error: msg }, { status: 400 });
+  }
+  const { content, useWebSearch } = body;
 
-  // Resolve a provider: project default, else the first configured one.
+  // /search command shortcut: force web research and use the rest of the message as the query.
+  const forceSearch = content.trim().startsWith("/search ");
+  const searchQuery = forceSearch ? content.trim().slice("/search ".length).trim() : null;
+
   const providerKey =
     ctx.project.provider || availableProviders()[0]?.key || "";
   if (!providerKey) {
@@ -69,36 +79,44 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     );
   }
 
-  // Persist the user's message immediately.
   await prisma.chatMessage.create({
     data: { contextId: ctx.id, role: "user", content },
   });
 
-  // RAG: pull relevant chunks for this project/context.
   const retrieved = await retrieve(content, params.id, {
     contextId: ctx.id,
     limit: 6,
+    userId,
   });
-  const contextBlock = formatContext(retrieved);
+  let contextBlock = formatContext(retrieved);
+
+  if (useWebSearch || forceSearch) {
+    try {
+      const web = await runWebResearch({
+        userId,
+        projectId: params.id,
+        requirements: searchQuery || content,
+        stepKey: "chat",
+        contextId: ctx.id,
+      });
+      if (web.context) {
+        contextBlock = contextBlock
+          ? `${contextBlock}\n\n---\n\nWEB RESEARCH:\n${web.context}`
+          : `WEB RESEARCH:\n${web.context}`;
+      }
+    } catch {}
+  }
 
   const settings = await getUserSettings(userId);
   const brief = asPlain(ctx.project.requirements).slice(0, 4000);
 
-  // Include the project's generated deliverables (Questions, SOW, Milestones)
-  // so the assistant can reason across ALL project artefacts, not just the brief
-  // and uploaded documents.
-  const STEP_LABEL: Record<string, string> = {
-    questions: "TECHNICAL QUESTIONS",
-    sow: "STATEMENT OF WORK",
-    milestones: "MILESTONES & DELIVERY PLAN",
-  };
   const steps = await prisma.projectStep.findMany({
     where: { projectId: params.id },
   });
   const deliverables = steps
     .filter((s) => s.content)
     .sort((a, b) => a.stepKey.localeCompare(b.stepKey))
-    .map((s) => `### ${STEP_LABEL[s.stepKey] || s.stepKey} (v${s.version})\n${(s.content || "").slice(0, 3500)}`)
+    .map((s) => `### ${s.stepKey.toUpperCase()} (v${s.version})\n${(s.content || "").slice(0, 8000)}`)
     .join("\n\n");
 
   const system = `${settings.ai_instructions}
@@ -106,9 +124,9 @@ export async function POST(req: NextRequest, { params }: Ctx) {
 You are now acting as a project assistant inside a chat. Answer the user's questions
 about THIS project: "${ctx.project.name}"${ctx.project.clientName ? ` (client: ${ctx.project.clientName})` : ""}.
 Ground every answer in ALL of the project context below: the brief, the generated
-deliverables (Questions, SOW, Milestones), and the reference material from uploaded
-documents. If the answer is not supported by them, say what is missing instead of
-inventing facts. Keep answers focused and practical. Never use em dashes or en dashes.
+deliverables, and the reference material from uploaded documents. If the answer is not
+supported by them, say what is missing instead of inventing facts. Keep answers focused
+and practical. Never use em dashes or en dashes.
 
 PROJECT BRIEF:
 """
@@ -119,7 +137,6 @@ ${deliverables ? `GENERATED DELIVERABLES:\n"""\n${deliverables}\n"""` : "No deli
 
 ${contextBlock ? `REFERENCE MATERIAL (from uploaded documents):\n"""\n${contextBlock}\n"""` : "No uploaded documents matched this question."}`;
 
-  // Recent history (excluding the message we just stored is fine to include).
   const history = await prisma.chatMessage.findMany({
     where: { contextId: ctx.id },
     orderBy: { createdAt: "desc" },
@@ -131,16 +148,32 @@ ${contextBlock ? `REFERENCE MATERIAL (from uploaded documents):\n"""\n${contextB
 
   const messages: ChatMessage[] = [{ role: "system", content: system }, ...turns];
 
+  const start = Date.now();
   let answer: string;
+  let resultUsage;
   try {
     const result = await complete(providerKey, messages, ctx.project.model);
     answer = result.text;
+    resultUsage = result.usage;
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "chat failed" },
       { status: 502 }
     );
   }
+  const durationMs = Date.now() - start;
+
+  try {
+    await recordUsage({
+      userId,
+      projectId: params.id,
+      kind: "chat",
+      provider: providerKey,
+      model: ctx.project.model || "",
+      usage: resultUsage,
+      durationMs,
+    });
+  } catch {}
 
   const citations = retrieved.length
     ? JSON.stringify(

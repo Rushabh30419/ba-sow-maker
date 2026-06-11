@@ -7,6 +7,7 @@ import QuestionsView from "@/components/QuestionsView";
 import ChatPanel from "@/components/ChatPanel";
 import DocumentsPanel from "@/components/DocumentsPanel";
 import RichEditor from "@/components/RichEditor";
+import ErrorBoundary from "@/components/ErrorBoundary";
 
 interface Step {
   stepKey: string;
@@ -39,34 +40,39 @@ interface Version {
   model: string | null;
   createdAt: string;
 }
+interface DocType {
+  key: string;
+  label: string;
+  blurb: string | null;
+  icon: string | null;
+  gradient: string | null;
+  sortOrder: number;
+  dependsOn: string[];
+  includeInFullFlow: boolean;
+}
 
-const TABS = [
-  { key: "questions", label: "Questions", icon: "fa-solid fa-circle-question", gradient: "from-pink-500 to-rose-500" },
-  { key: "sow", label: "SOW", icon: "fa-solid fa-file-contract", gradient: "from-cyan-500 to-blue-500" },
-  { key: "milestones", label: "Milestones", icon: "fa-solid fa-bullseye", gradient: "from-emerald-500 to-teal-500" },
+const UTILITY_TABS = [
   { key: "documents", label: "Documents", icon: "fa-solid fa-folder-tree", gradient: "from-indigo-500 to-violet-500" },
   { key: "chat", label: "Chat", icon: "fa-solid fa-comments", gradient: "from-fuchsia-500 to-pink-500" },
   { key: "export", label: "Export", icon: "fa-solid fa-download", gradient: "from-amber-500 to-orange-500" },
-] as const;
+];
 
-// Tabs that are not AI-generated deliverables.
-const NON_STEP_TABS = ["export", "chat", "documents"];
+const UTILITY_KEYS = UTILITY_TABS.map((t) => t.key);
 
-type TabKey = (typeof TABS)[number]["key"];
+type TabKey = string;
 
 export default function ProjectDetail({ params }: { params: { id: string } }) {
   const { id } = params;
   const [project, setProject] = useState<Project | null>(null);
   const [providers, setProviders] = useState<Provider[]>([]);
+  const [docTypes, setDocTypes] = useState<DocType[]>([]);
   const [notFound, setNotFound] = useState(false);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<TabKey>("questions");
   const [busy, setBusy] = useState(false);
-  // Which action is currently running, so only the clicked button shows a spinner.
-  const [busyAction, setBusyAction] = useState<"" | "generate" | "regenerate" | "update">("");
+  const [busyAction, setBusyAction] = useState<"" | "generate" | "regenerate" | "update" | "fullflow">("");
   const [error, setError] = useState("");
   const [updateNote, setUpdateNote] = useState("");
-  // Optional extra requirements / focus the user types before a fresh generation.
   const [focusNote, setFocusNote] = useState("");
   const [copied, setCopied] = useState("");
   const [editing, setEditing] = useState(false);
@@ -76,14 +82,14 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
   const [selectedVersion, setSelectedVersion] = useState<number | null>(null);
   const [msMode, setMsMode] = useState<"auto" | "fixed">("auto");
   const [msNum, setMsNum] = useState(6);
-  // Live model list for the selected provider (fetched from its /models API).
   const [models, setModels] = useState<string[]>([]);
   const [modelsLoading, setModelsLoading] = useState(false);
-  // "Add client info" sidebar box: new details/notes + quick document upload.
   const [addNote, setAddNote] = useState("");
   const [addBusy, setAddBusy] = useState(false);
-  // Bumped to force the Documents panel to reload after a sidebar upload.
   const [docsRefresh, setDocsRefresh] = useState(0);
+  const [fullFlowBusy, setFullFlowBusy] = useState(false);
+  const [fullFlowJobId, setFullFlowJobId] = useState<string | null>(null);
+  const [fullFlowSteps, setFullFlowSteps] = useState<{ key: string; status: string; error?: string }[]>([]);
 
   const reload = useCallback(async () => {
     const res = await fetch(`/api/projects/${id}`);
@@ -98,15 +104,16 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
     fetch("/api/providers")
       .then((r) => r.json())
       .then((d) => setProviders(d.providers || []));
+    fetch("/api/document-types")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.ok) setDocTypes(d.data || []);
+      });
   }, [reload]);
 
-  // When the project's provider changes, pull its live model list.
   useEffect(() => {
     const key = project?.provider;
-    if (!key) {
-      setModels([]);
-      return;
-    }
+    if (!key) { setModels([]); return; }
     setModelsLoading(true);
     fetch(`/api/providers/${key}/models`)
       .then((r) => r.json())
@@ -122,25 +129,41 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
   }, [project]);
 
   useEffect(() => {
-    if (!project) return;
-    const lastGenerated = ["questions", "sow", "milestones"].find(
-      (k) => stepMap[k]?.content
-    );
-    if (lastGenerated) setActiveTab(lastGenerated as TabKey);
-  }, [project, stepMap]);
+    if (!project || docTypes.length === 0) return;
+    const firstGenerated = docTypes.find((dt) => stepMap[dt.key]?.content);
+    if (firstGenerated) setActiveTab(firstGenerated.key);
+    else if (docTypes.length > 0) setActiveTab(docTypes[0].key);
+  }, [project, stepMap, docTypes]);
 
-  // Auto-load the version list for the active step so the right-side panel can
-  // show all versions whenever more than one exists.
   useEffect(() => {
     const s = stepMap[activeTab];
     setSelectedVersion(null);
-    if (s?.content && s.version > 1 && !NON_STEP_TABS.includes(activeTab)) {
+    if (s?.content && s.version > 1 && !UTILITY_KEYS.includes(activeTab)) {
       loadVersions();
     } else {
       setVersions([]);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, stepMap]);
+
+  useEffect(() => {
+    if (!fullFlowJobId) return;
+    const interval = setInterval(async () => {
+      const res = await fetch(`/api/projects/${id}/full-flow/${fullFlowJobId}`);
+      if (!res.ok) return;
+      const d = await res.json();
+      const job = d.data;
+      if (job) {
+        setFullFlowSteps((job.steps || []) as any);
+        if (["completed", "failed", "cancelled"].includes(job.status)) {
+          setFullFlowBusy(false);
+          setFullFlowJobId(null);
+          reload();
+          clearInterval(interval);
+        }
+      }
+    }, 2000);
+    return () => clearInterval(interval);
+  }, [fullFlowJobId, id, reload]);
 
   async function patch(data: Record<string, unknown>) {
     await fetch(`/api/projects/${id}`, {
@@ -184,7 +207,35 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
     }
   }
 
-  // Append a new client detail to the brief so every future generation sees it.
+  async function startFullFlow() {
+    if (!project?.provider) {
+      setError("Select an AI provider first.");
+      return;
+    }
+    setFullFlowBusy(true);
+    setBusyAction("fullflow");
+    setError("");
+    try {
+      const res = await fetch(`/api/projects/${id}/full-flow`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider: project.provider,
+          model: project.model,
+          focusNote: focusNote.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to start full flow");
+      setFullFlowJobId(data.data.id);
+      setFullFlowSteps([]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to start full flow");
+      setFullFlowBusy(false);
+      setBusyAction("");
+    }
+  }
+
   async function addClientNote() {
     const note = addNote.trim();
     if (!note || !project) return;
@@ -200,8 +251,6 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
     }
   }
 
-  // Quick-upload client documents straight from the sidebar (RAG knowledge base,
-  // automatically retrieved during generation).
   async function uploadSidebarFiles(list: FileList | null) {
     if (!list || list.length === 0) return;
     setAddBusy(true);
@@ -209,14 +258,12 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
       for (const f of Array.from(list)) {
         const fd = new FormData();
         fd.append("file", f);
-        await fetch(`/api/projects/${id}/documents`, { method: "POST", body: fd }).catch(
-          () => null
-        );
+        await fetch(`/api/projects/${id}/documents`, { method: "POST", body: fd }).catch(() => null);
       }
       setFlash("Documents added");
       setTimeout(() => setFlash(""), 1500);
       setDocsRefresh((n) => n + 1);
-      setActiveTab("documents"); // show the user the uploaded files
+      setActiveTab("documents");
     } finally {
       setAddBusy(false);
     }
@@ -247,8 +294,28 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
     setSelectedVersion(null);
   }
 
+  function getTabIcon(tabKey: string): string {
+    const dt = docTypes.find((d) => d.key === tabKey);
+    if (dt?.icon) return dt.icon;
+    const ut = UTILITY_TABS.find((t) => t.key === tabKey);
+    return ut?.icon || "fa-solid fa-file";
+  }
+
+  function getTabGradient(tabKey: string): string {
+    const dt = docTypes.find((d) => d.key === tabKey);
+    if (dt?.gradient) return dt.gradient;
+    const ut = UTILITY_TABS.find((t) => t.key === tabKey);
+    return ut?.gradient || "from-violet-500 to-purple-500";
+  }
+
   const currentStep = stepMap[activeTab];
   const generatedCount = project?.steps.filter((s) => s.content).length || 0;
+  const totalDocTypes = docTypes.length || 3;
+
+  const allTabs = [
+    ...docTypes.map((dt) => ({ key: dt.key, label: dt.label })),
+    ...UTILITY_TABS,
+  ];
 
   if (notFound)
     return (
@@ -266,20 +333,15 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
   if (loading || !project) return <PageLoader message="Loading project..." />;
 
   return (
-    <main className="w-full h-screen bg-slate-100 flex overflow-hidden">
-      {/* ====== LEFT SIDEBAR 30% ====== */}
+    <ErrorBoundary>
+      <main className="w-full h-screen bg-slate-100 flex overflow-hidden">
       <aside className="w-[30%] min-w-[280px] max-w-[400px] bg-white border-r border-slate-200 flex flex-col overflow-y-auto">
-        {/* Back */}
         <div className="px-5 pt-5">
-          <a
-            href="/projects"
-            className="inline-flex items-center gap-1 text-sm text-violet-600 hover:text-violet-800 hover:underline"
-          >
+          <a href="/projects" className="inline-flex items-center gap-1 text-sm text-violet-600 hover:text-violet-800 hover:underline">
             <i className="fa-solid fa-arrow-left mr-1"></i> Projects
           </a>
         </div>
 
-        {/* Project header */}
         <div className="px-5 pt-4 pb-5 border-b border-slate-100">
           <div className="flex items-center gap-3 mb-3">
             <div className="h-12 w-12 rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center text-white font-bold text-lg shadow-lg shrink-0">
@@ -294,23 +356,63 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
             </div>
           </div>
 
-          {/* Progress */}
           <div className="flex items-center gap-2 mb-1">
             <span className="text-xs font-semibold text-slate-600">Progress</span>
-            <span className="text-xs text-violet-600 font-bold">{generatedCount}/3</span>
+            <span className="text-xs text-violet-600 font-bold">{generatedCount}/{totalDocTypes}</span>
           </div>
           <div className="flex gap-1.5">
-            {["questions", "sow", "milestones"].map((k) => (
+            {docTypes.slice(0, 8).map((dt) => (
               <div
-                key={k}
+                key={dt.key}
                 className={`h-2 flex-1 rounded-full ${
-                  stepMap[k]?.content
+                  stepMap[dt.key]?.content
                     ? "bg-gradient-to-r from-violet-500 to-purple-500"
                     : "bg-slate-200"
                 }`}
               ></div>
             ))}
           </div>
+
+          {!fullFlowBusy && docTypes.length > 0 && (
+            <button
+              onClick={startFullFlow}
+              disabled={busy || !project.provider}
+              className="mt-3 w-full rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 px-4 py-2 text-xs font-bold text-white hover:shadow-lg transition-all disabled:opacity-50"
+            >
+              <i className="fa-solid fa-bolt mr-1"></i> Generate Full Flow
+            </button>
+          )}
+
+          {fullFlowBusy && (
+            <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-xs font-bold text-amber-700">
+                  <SpinnerInline /> Full Flow running...
+                </p>
+                {fullFlowJobId && (
+                  <button
+                    onClick={async () => {
+                      await fetch(`/api/projects/${id}/full-flow/${fullFlowJobId}/cancel`, { method: "POST" });
+                    }}
+                    className="text-xs text-red-600 hover:underline"
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
+              {fullFlowSteps.map((s, i) => (
+                <div key={i} className="flex items-center gap-2 text-xs text-slate-600">
+                  {s.status === "done" ? <i className="fa-solid fa-check text-emerald-500"></i> :
+                   s.status === "running" ? <i className="fa-solid fa-spinner fa-spin text-amber-500"></i> :
+                   s.status === "failed" ? <i className="fa-solid fa-xmark text-red-500"></i> :
+                   <i className="fa-solid fa-clock text-slate-400"></i>}
+                  <span>{s.key}</span>
+                  {s.error && <span className="text-red-500 truncate">({s.error})</span>}
+                </div>
+              ))}
+            </div>
+          )}
+
           {flash && (
             <p className="mt-2 text-xs text-emerald-600 font-medium anim-fade-in">
               <i className="fa-solid fa-check mr-1"></i>{flash}
@@ -318,32 +420,20 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
           )}
         </div>
 
-        {/* Brief */}
         <div className="px-5 py-4 border-b border-slate-100">
           <div className="flex items-center justify-between mb-2">
             <h2 className="text-xs font-bold uppercase tracking-wide text-slate-500">
               <i className="fa-solid fa-file-lines mr-1"></i> Brief
             </h2>
-            <button
-              onClick={() => setEditing((v) => !v)}
-              className="text-xs text-violet-600 hover:underline"
-            >
+            <button onClick={() => setEditing((v) => !v)} className="text-xs text-violet-600 hover:underline">
               {editing ? "Cancel" : "Edit"}
             </button>
           </div>
           {editing ? (
             <div className="space-y-2">
-              <RichEditor
-                value={reqDraft}
-                onChange={setReqDraft}
-                minHeight="9rem"
-                placeholder="Paste or write the project brief..."
-              />
+              <RichEditor value={reqDraft} onChange={setReqDraft} minHeight="9rem" placeholder="Paste or write the project brief..." />
               <button
-                onClick={async () => {
-                  await patch({ requirements: reqDraft });
-                  setEditing(false);
-                }}
+                onClick={async () => { await patch({ requirements: reqDraft }); setEditing(false); }}
                 className="brand-btn rounded-lg px-4 py-1.5 text-xs font-bold"
               >
                 <i className="fa-solid fa-floppy-disk mr-1"></i> Save
@@ -351,137 +441,80 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
             </div>
           ) : project.requirements ? (
             /^\s*<[a-z]/i.test(project.requirements) ? (
-              <div
-                className="prose-doc text-xs max-h-28 overflow-y-auto"
-                dangerouslySetInnerHTML={{ __html: project.requirements }}
-              />
+              <div className="prose-doc text-xs max-h-28 overflow-y-auto" dangerouslySetInnerHTML={{ __html: project.requirements }} />
             ) : (
-              <p className="text-xs text-slate-600 leading-relaxed max-h-28 overflow-y-auto whitespace-pre-wrap">
-                {project.requirements}
-              </p>
+              <p className="text-xs text-slate-600 leading-relaxed max-h-28 overflow-y-auto whitespace-pre-wrap">{project.requirements}</p>
             )
           ) : (
             <p className="text-xs text-slate-400">No brief added.</p>
           )}
         </div>
 
-        {/* Add client info — new details/docs received later from the client */}
         <div className="px-5 py-4 border-b border-slate-100">
           <h2 className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">
             <i className="fa-solid fa-circle-plus mr-1"></i> Add client info
           </h2>
           <p className="text-[11px] text-slate-400 mb-2 leading-snug">
-            New details or documents from the client. Added here, they are used in
-            every future generation.
+            New details or documents from the client. Added here, they are used in every future generation.
           </p>
           <textarea
             className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs resize-none focus:border-violet-500 focus:outline-none"
-            rows={3}
-            value={addNote}
-            onChange={(e) => setAddNote(e.target.value)}
-            placeholder="e.g. Client confirmed they use Google Workspace for calendar/booking…"
+            rows={3} value={addNote} onChange={(e) => setAddNote(e.target.value)}
+            placeholder="e.g. Client confirmed they use Google Workspace for calendar/booking..."
           />
-          <button
-            onClick={addClientNote}
-            disabled={addBusy || !addNote.trim()}
-            className="mt-2 w-full brand-btn rounded-lg px-3 py-1.5 text-xs font-bold disabled:opacity-50"
-          >
-            {addBusy ? (
-              <span className="inline-flex items-center gap-1.5">
-                <SpinnerInline /> Saving...
-              </span>
-            ) : (
-              <span>
-                <i className="fa-solid fa-plus mr-1"></i> Add to brief
-              </span>
-            )}
+          <button onClick={addClientNote} disabled={addBusy || !addNote.trim()}
+            className="mt-2 w-full brand-btn rounded-lg px-3 py-1.5 text-xs font-bold disabled:opacity-50">
+            {addBusy ? <span className="inline-flex items-center gap-1.5"><SpinnerInline /> Saving...</span> :
+              <span><i className="fa-solid fa-plus mr-1"></i> Add to brief</span>}
           </button>
           <label className="mt-2 flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 px-3 py-2 text-xs font-medium text-slate-600 transition hover:border-violet-400 hover:bg-violet-50/40">
-            <i className="fa-solid fa-paperclip text-violet-400"></i>
-            Attach document(s)
-            <input
-              type="file"
-              multiple
-              className="hidden"
-              disabled={addBusy}
-              onChange={(e) => {
-                uploadSidebarFiles(e.target.files);
-                e.target.value = "";
-              }}
-            />
+            <i className="fa-solid fa-paperclip text-violet-400"></i> Attach document(s)
+            <input type="file" multiple className="hidden" disabled={addBusy}
+              onChange={(e) => { uploadSidebarFiles(e.target.files); e.target.value = ""; }} />
           </label>
         </div>
 
-        {/* AI Engine */}
         <div className="px-5 py-4 border-b border-slate-100">
           <h2 className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-3">
             <i className="fa-solid fa-microchip mr-1"></i> AI Engine
           </h2>
           <label className="block mb-2">
             <span className="text-xs text-slate-500">Provider</span>
-            <select
-              className="mt-0.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-violet-500 focus:outline-none"
-              value={project.provider || ""}
-              onChange={(e) => patch({ provider: e.target.value })}
-            >
+            <select className="mt-0.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-violet-500 focus:outline-none"
+              value={project.provider || ""} onChange={(e) => patch({ provider: e.target.value })}>
               {providers.length === 0 && <option value="">none</option>}
-              {providers.map((p) => (
-                <option key={p.key} value={p.key}>
-                  {p.label} ({p.model})
-                </option>
-              ))}
+              {providers.map((p) => (<option key={p.key} value={p.key}>{p.label} ({p.model})</option>))}
             </select>
           </label>
           <label className="block">
             <span className="text-xs text-slate-500">
               Model {modelsLoading && <i className="fa-solid fa-spinner fa-spin ml-1"></i>}
             </span>
-            <select
-              className="mt-0.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-violet-500 focus:outline-none"
-              value={project.model || ""}
-              onChange={(e) => patch({ model: e.target.value || null })}
-            >
+            <select className="mt-0.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-violet-500 focus:outline-none"
+              value={project.model || ""} onChange={(e) => patch({ model: e.target.value || null })}>
               <option value="">Provider default</option>
-              {/* Keep a stale saved model selectable even if not in the live list. */}
-              {project.model && !models.includes(project.model) && (
-                <option value={project.model}>{project.model}</option>
-              )}
-              {models.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
+              {project.model && !models.includes(project.model) && (<option value={project.model}>{project.model}</option>)}
+              {models.map((m) => (<option key={m} value={m}>{m}</option>))}
             </select>
           </label>
         </div>
 
-        {/* Deliverables summary */}
         <div className="px-5 py-4 flex-1">
           <h2 className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-3">
             <i className="fa-solid fa-list-check mr-1"></i> Deliverables
           </h2>
           <div className="space-y-2">
-            {TABS.filter((t) => !NON_STEP_TABS.includes(t.key)).map((t) => {
-              const done = !!stepMap[t.key]?.content;
+            {docTypes.map((dt) => {
+              const done = !!stepMap[dt.key]?.content;
               return (
-                <button
-                  key={t.key}
-                  onClick={() => handleTabChange(t.key)}
+                <button key={dt.key} onClick={() => handleTabChange(dt.key)}
                   className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-all ${
-                    activeTab === t.key
-                      ? "bg-violet-50 border border-violet-200 text-violet-700"
-                      : "hover:bg-slate-50 text-slate-600"
-                  }`}
-                >
-                  <i className={`${t.icon} text-base w-5 text-center`}></i>
-                  <span className="flex-1 text-left">{t.label}</span>
+                    activeTab === dt.key ? "bg-violet-50 border border-violet-200 text-violet-700" : "hover:bg-slate-50 text-slate-600"}`}>
+                  <i className={`${dt.icon || "fa-solid fa-file"} text-base w-5 text-center`}></i>
+                  <span className="flex-1 text-left">{dt.label}</span>
                   {done ? (
-                    <span className="text-xs text-emerald-600 font-bold">
-                      v{stepMap[t.key].version} <i className="fa-solid fa-check text-[10px]"></i>
-                    </span>
-                  ) : (
-                    <span className="text-xs text-slate-400">—</span>
-                  )}
+                    <span className="text-xs text-emerald-600 font-bold">v{stepMap[dt.key].version} <i className="fa-solid fa-check text-[10px]"></i></span>
+                  ) : (<span className="text-xs text-slate-400">—</span>)}
                 </button>
               );
             })}
@@ -489,33 +522,24 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
         </div>
       </aside>
 
-      {/* ====== RIGHT MAIN 70% ====== */}
       <section className="flex-1 flex flex-col overflow-hidden">
-        {/* Tab bar */}
         <div className="bg-white border-b border-slate-200 px-6">
-          <div className="flex items-center gap-1">
-            {TABS.map((t) => {
+          <div className="flex items-center gap-1 overflow-x-auto">
+            {allTabs.map((t) => {
               const visuallyActive = activeTab === t.key;
               return (
-                <button
-                  key={t.key}
-                  onClick={() => handleTabChange(t.key)}
-                  className={`relative px-4 py-3 text-sm font-semibold transition-all ${
-                    visuallyActive ? "brand-text" : "text-slate-500 hover:text-slate-700"
-                  }`}
-                >
-                  <i className={`${t.icon} mr-1.5`}></i>
+                <button key={t.key} onClick={() => handleTabChange(t.key)}
+                  className={`relative px-4 py-3 text-sm font-semibold transition-all whitespace-nowrap ${
+                    visuallyActive ? "brand-text" : "text-slate-500 hover:text-slate-700"}`}>
+                  <i className={`${getTabIcon(t.key)} mr-1.5`}></i>
                   {t.label}
-                  {visuallyActive && (
-                    <div className="absolute bottom-0 left-2 right-2 h-0.5 brand-gradient rounded-full"></div>
-                  )}
+                  {visuallyActive && (<div className="absolute bottom-0 left-2 right-2 h-0.5 brand-gradient rounded-full"></div>)}
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Tab content */}
         <div className="flex-1 overflow-y-auto p-6">
           {error && (
             <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 anim-fade-in">
@@ -523,67 +547,38 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
             </div>
           )}
 
-          {/* ---- EXPORT TAB ---- */}
           {activeTab === "export" && (
             <div className="max-w-2xl mx-auto anim-fade-in">
-              <h2 className="text-xl font-bold text-ink mb-2">
-                <i className="fa-solid fa-download mr-2 text-violet-500"></i>
-                Export Deliverables
-              </h2>
-              <p className="text-sm text-slate-500 mb-6">
-                Download your generated documents as .docx files.
-              </p>
+              <h2 className="text-xl font-bold text-ink mb-2"><i className="fa-solid fa-download mr-2 text-violet-500"></i>Export Deliverables</h2>
+              <p className="text-sm text-slate-500 mb-6">Download your generated documents as .docx or .md files.</p>
               <div className="space-y-3">
-                <a
-                  href={`/api/projects/${id}/export?step=all`}
+                <a href={`/api/projects/${id}/export?step=all`}
                   className={`flex items-center gap-4 rounded-xl border bg-white p-5 hover:shadow-md transition-all ${
-                    generatedCount > 0
-                      ? "border-slate-200 hover:border-violet-300"
-                      : "border-slate-100 opacity-50 pointer-events-none"
-                  }`}
-                >
+                    generatedCount > 0 ? "border-slate-200 hover:border-violet-300" : "border-slate-100 opacity-50 pointer-events-none"}`}>
                   <div className="h-12 w-12 rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center text-white text-lg shadow">
                     <i className="fa-solid fa-box-archive"></i>
                   </div>
                   <div className="flex-1">
                     <h3 className="font-bold text-ink">Full Pack (all deliverables)</h3>
-                    <p className="text-xs text-slate-500">
-                      All {generatedCount} generated documents in one file
-                    </p>
+                    <p className="text-xs text-slate-500">All {generatedCount} generated documents in one file</p>
                   </div>
-                  <span className="text-sm font-bold text-violet-600">
-                    <i className="fa-solid fa-arrow-down mr-1"></i>Download
-                  </span>
+                  <span className="text-sm font-bold text-violet-600"><i className="fa-solid fa-arrow-down mr-1"></i>Download</span>
                 </a>
-                {["questions", "sow", "milestones"].map((k) => {
-                  const tab = TABS.find((t) => t.key === k)!;
-                  const done = !!stepMap[k]?.content;
+                {docTypes.map((dt) => {
+                  const done = !!stepMap[dt.key]?.content;
                   return (
-                    <a
-                      key={k}
-                      href={done ? `/api/projects/${id}/export?step=${k}` : undefined}
+                    <a key={dt.key}
+                      href={done ? `/api/projects/${id}/export?step=${dt.key}` : undefined}
                       className={`flex items-center gap-4 rounded-xl border bg-white p-5 transition-all ${
-                        done
-                          ? "border-slate-200 hover:border-violet-300 hover:shadow-md"
-                          : "border-slate-100 opacity-50 pointer-events-none"
-                      }`}
-                    >
-                      <div
-                        className={`h-10 w-10 rounded-lg bg-gradient-to-br ${tab.gradient} flex items-center justify-center text-white shadow`}
-                      >
-                        <i className={tab.icon}></i>
+                        done ? "border-slate-200 hover:border-violet-300 hover:shadow-md" : "border-slate-100 opacity-50 pointer-events-none"}`}>
+                      <div className={`h-10 w-10 rounded-lg bg-gradient-to-br ${dt.gradient || "from-violet-500 to-purple-500"} flex items-center justify-center text-white shadow`}>
+                        <i className={dt.icon || "fa-solid fa-file"}></i>
                       </div>
                       <div className="flex-1">
-                        <h3 className="font-semibold text-ink">{tab.label}</h3>
-                        <p className="text-xs text-slate-500">
-                          {done ? `Version ${stepMap[k].version}` : "Not generated yet"}
-                        </p>
+                        <h3 className="font-semibold text-ink">{dt.label}</h3>
+                        <p className="text-xs text-slate-500">{done ? `Version ${stepMap[dt.key].version}` : "Not generated yet"}</p>
                       </div>
-                      {done && (
-                        <span className="text-sm font-bold text-violet-600">
-                          <i className="fa-solid fa-arrow-down mr-1"></i>Download
-                        </span>
-                      )}
+                      {done && (<span className="text-sm font-bold text-violet-600"><i className="fa-solid fa-arrow-down mr-1"></i>Download</span>)}
                     </a>
                   );
                 })}
@@ -591,24 +586,17 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
             </div>
           )}
 
-          {/* ---- DOCUMENTS TAB (RAG knowledge base) ---- */}
-          {activeTab === "documents" && (
-            <DocumentsPanel projectId={id} reloadSignal={docsRefresh} />
-          )}
-
-          {/* ---- CHAT TAB (RAG-grounded, multiple named contexts) ---- */}
+          {activeTab === "documents" && <DocumentsPanel projectId={id} reloadSignal={docsRefresh} />}
           {activeTab === "chat" && <ChatPanel projectId={id} />}
 
-          {/* ---- CONTENT TABS (questions / sow / milestones) ---- */}
-          {!NON_STEP_TABS.includes(activeTab) && (
+          {!UTILITY_KEYS.includes(activeTab) && (
             <div className="w-full flex gap-6 items-start anim-fade-in">
               <div className="flex-1 min-w-0">
-              {/* Header with version */}
               <div className="flex items-center justify-between mb-4">
                 <div>
                   <h2 className="text-xl font-bold text-ink">
-                    <i className={`${TABS.find((t) => t.key === activeTab)?.icon} mr-2 brand-text`}></i>
-                    {TABS.find((t) => t.key === activeTab)?.label}
+                    <i className={`${getTabIcon(activeTab)} mr-2 brand-text`}></i>
+                    {docTypes.find((d) => d.key === activeTab)?.label || activeTab}
                   </h2>
                   {currentStep && (
                     <p className="text-xs text-slate-400 mt-0.5">
@@ -618,59 +606,31 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
                 </div>
               </div>
 
-              {/* Milestone options */}
               {activeTab === "milestones" && !currentStep?.content && (
                 <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <p className="text-sm font-bold text-slate-700 mb-2">
-                    <i className="fa-solid fa-sliders mr-1"></i> How many milestones?
-                  </p>
+                  <p className="text-sm font-bold text-slate-700 mb-2"><i className="fa-solid fa-sliders mr-1"></i> How many milestones?</p>
                   <div className="flex flex-wrap items-center gap-3">
                     <label className="flex items-center gap-1.5 text-sm cursor-pointer">
-                      <input
-                        type="radio"
-                        name="msmode"
-                        checked={msMode === "auto"}
-                        onChange={() => setMsMode("auto")}
-                        className="accent-violet-600"
-                      />
+                      <input type="radio" name="msmode" checked={msMode === "auto"} onChange={() => setMsMode("auto")} className="accent-violet-600" />
                       Auto
                     </label>
                     <label className="flex items-center gap-1.5 text-sm cursor-pointer">
-                      <input
-                        type="radio"
-                        name="msmode"
-                        checked={msMode === "fixed"}
-                        onChange={() => setMsMode("fixed")}
-                        className="accent-violet-600"
-                      />
+                      <input type="radio" name="msmode" checked={msMode === "fixed"} onChange={() => setMsMode("fixed")} className="accent-violet-600" />
                       Specify
                     </label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={20}
-                      value={msNum}
-                      disabled={msMode !== "fixed"}
-                      onChange={(e) =>
-                        setMsNum(Math.max(1, Math.min(20, Number(e.target.value) || 1)))
-                      }
-                      className="w-16 rounded-lg border border-slate-300 px-2 py-1 text-sm disabled:bg-slate-100 disabled:text-slate-400"
-                    />
+                    <input type="number" min={1} max={20} value={msNum} disabled={msMode !== "fixed"}
+                      onChange={(e) => setMsNum(Math.max(1, Math.min(20, Number(e.target.value) || 1)))}
+                      className="w-16 rounded-lg border border-slate-300 px-2 py-1 text-sm disabled:bg-slate-100 disabled:text-slate-400" />
                   </div>
                 </div>
               )}
 
-              {/* Content area */}
               <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
                 {!currentStep?.content ? (
                   <div className="p-12 text-center">
-                    <div className="text-5xl text-slate-300 mb-4">
-                      <i className={TABS.find((t) => t.key === activeTab)?.icon}></i>
-                    </div>
+                    <div className="text-5xl text-slate-300 mb-4"><i className={getTabIcon(activeTab)}></i></div>
                     <p className="text-lg font-semibold text-slate-700 mb-2">Not generated yet</p>
-                    <p className="text-sm text-slate-500 mb-5">
-                      Click below to generate this deliverable
-                    </p>
+                    <p className="text-sm text-slate-500 mb-5">Click below to generate this deliverable</p>
                     <div className="mx-auto mb-5 max-w-lg text-left">
                       <label className="mb-1.5 block text-xs font-bold text-slate-600">
                         <i className="fa-solid fa-bullseye mr-1 brand-text"></i>
@@ -679,189 +639,107 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
                       </label>
                       <textarea
                         className="h-24 w-full resize-none rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-violet-500 focus:outline-none"
-                        value={focusNote}
-                        onChange={(e) => setFocusNote(e.target.value)}
-                        placeholder="e.g. Emphasise WhatsApp Business API limits, GA4 + GTM setup, and the secure document vault permissions…"
+                        value={focusNote} onChange={(e) => setFocusNote(e.target.value)}
+                        placeholder="e.g. Emphasise WhatsApp Business API limits, GA4 + GTM setup..."
                       />
                     </div>
-                    <button
-                      onClick={() => generate(false)}
-                      disabled={busy}
-                      className="rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 px-8 py-3 text-sm font-bold text-white hover:shadow-lg transition-all disabled:opacity-50"
-                    >
-                      {busy ? (
-                        <span className="inline-flex items-center gap-2">
-                          <SpinnerInline /> Generating...
-                        </span>
-                      ) : (
-                        <span>
-                          <i className="fa-solid fa-wand-magic-sparkles mr-2"></i>
-                          Generate {TABS.find((t) => t.key === activeTab)?.label}
-                        </span>
-                      )}
+                    <button onClick={() => generate(false)} disabled={busy}
+                      className="rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 px-8 py-3 text-sm font-bold text-white hover:shadow-lg transition-all disabled:opacity-50">
+                      {busy ? <span className="inline-flex items-center gap-2"><SpinnerInline /> Generating...</span> :
+                        <span><i className="fa-solid fa-wand-magic-sparkles mr-2"></i>Generate {docTypes.find((d) => d.key === activeTab)?.label || activeTab}</span>}
                     </button>
                   </div>
                 ) : (
                   <div className="p-5">
-                    {/* Actions bar */}
                     <div className="flex flex-wrap gap-2 mb-4">
-                      <button
-                        onClick={copyRaw}
-                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
-                      >
+                      <button onClick={copyRaw} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition">
                         <i className="fa-regular fa-copy mr-1"></i> Copy
                       </button>
-                      <a
-                        href={`/api/projects/${id}/export?step=${activeTab}`}
-                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
-                      >
+                      <a href={`/api/projects/${id}/export?step=${activeTab}`}
+                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition">
                         <i className="fa-solid fa-file-arrow-down mr-1"></i> .docx
                       </a>
-                      <button
-                        onClick={() => generate(false, "regenerate")}
-                        disabled={busy}
-                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition disabled:opacity-50"
-                      >
-                        {busyAction === "regenerate" ? (
-                          <span className="inline-flex items-center gap-1.5">
-                            <SpinnerInline /> Regenerating...
-                          </span>
-                        ) : (
-                          <span>
-                            <i className="fa-solid fa-rotate mr-1"></i> Regenerate
-                          </span>
-                        )}
+                      <a href={`/api/projects/${id}/export?step=${activeTab}&format=md`}
+                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition">
+                        <i className="fa-solid fa-file-code mr-1"></i> .md
+                      </a>
+                      <button onClick={() => generate(false, "regenerate")} disabled={busy}
+                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition disabled:opacity-50">
+                        {busyAction === "regenerate" ? <span className="inline-flex items-center gap-1.5"><SpinnerInline /> Regenerating...</span> :
+                          <span><i className="fa-solid fa-rotate mr-1"></i> Regenerate</span>}
                       </button>
-                      <span className="self-center text-xs text-emerald-600 font-medium anim-fade-in">
-                        {copied}
-                      </span>
+                      <span className="self-center text-xs text-emerald-600 font-medium anim-fade-in">{copied}</span>
                     </div>
 
-                    {/* Rendered content */}
                     <div className="relative rounded-lg border border-slate-100 bg-slate-50 p-5">
                       {(busyAction === "regenerate" || busyAction === "update") && (
                         <div className="absolute inset-0 z-10 flex items-center justify-center rounded-lg bg-white/70 backdrop-blur-sm anim-fade-in">
                           <div className="flex flex-col items-center gap-3 text-center">
                             <div className="spinner-lg"></div>
                             <p className="text-sm font-semibold text-violet-700">
-                              {busyAction === "update"
-                                ? "Applying your update..."
-                                : "Regenerating this deliverable..."}
-                            </p>
-                            <p className="text-xs text-slate-500">
-                              The AI is rewriting the full document. This can take a moment.
+                              {busyAction === "update" ? "Applying your update..." : "Regenerating this deliverable..."}
                             </p>
                           </div>
                         </div>
                       )}
                       {selectedVersion !== null && versions.length > 0 ? (
                         <div>
-                          <p className="text-xs font-bold text-violet-600 mb-3">
-                            Viewing v{selectedVersion}
-                          </p>
-                          {activeTab === "questions" ? (
-                            <QuestionsView
-                              content={
-                                versions.find((v) => v.version === selectedVersion)?.content || ""
-                              }
-                            />
-                          ) : (
-                            <Markdown
-                              text={
-                                versions.find((v) => v.version === selectedVersion)?.content || ""
-                              }
-                            />
-                          )}
+                          <p className="text-xs font-bold text-violet-600 mb-3">Viewing v{selectedVersion}</p>
+                          {activeTab === "questions" ?
+                            <QuestionsView content={versions.find((v) => v.version === selectedVersion)?.content || ""} /> :
+                            <Markdown text={versions.find((v) => v.version === selectedVersion)?.content || ""} />}
                         </div>
-                      ) : activeTab === "questions" ? (
-                        <QuestionsView content={currentStep.content} />
-                      ) : (
-                        <Markdown text={currentStep.content} />
-                      )}
+                      ) : activeTab === "questions" ?
+                        <QuestionsView content={currentStep.content} /> :
+                        <Markdown text={currentStep.content} />}
                     </div>
 
-                    {/* Update section */}
                     <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4">
-                      <h3 className="text-sm font-bold text-slate-700 mb-1">
-                        <i className="fa-solid fa-pen-to-square mr-1"></i> Update this step
-                      </h3>
-                      <p className="text-xs text-slate-500 mb-3">
-                        Describe what changed. A new version will be generated.
-                      </p>
+                      <h3 className="text-sm font-bold text-slate-700 mb-1"><i className="fa-solid fa-pen-to-square mr-1"></i> Update this step</h3>
+                      <p className="text-xs text-slate-500 mb-3">Describe what changed. A new version will be generated.</p>
                       <textarea
                         className="h-24 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm resize-none focus:border-violet-500 focus:outline-none mb-2"
-                        value={updateNote}
-                        onChange={(e) => setUpdateNote(e.target.value)}
-                        placeholder="e.g. Client confirmed TradingView access is invite-only…"
+                        value={updateNote} onChange={(e) => setUpdateNote(e.target.value)}
+                        placeholder="e.g. Client confirmed TradingView access is invite-only..."
                       />
-                      <button
-                        onClick={() => generate(true, "update")}
-                        disabled={busy || !updateNote.trim()}
-                        className="rounded-lg bg-gradient-to-r from-violet-600 to-purple-600 px-5 py-2 text-xs font-bold text-white hover:shadow-lg transition-all disabled:opacity-50"
-                      >
-                        {busyAction === "update" ? (
-                          <span className="inline-flex items-center gap-2">
-                            <SpinnerInline /> Updating...
-                          </span>
-                        ) : (
-                          <span>
-                            <i className="fa-solid fa-arrow-rotate-right mr-1"></i> Update & regenerate
-                          </span>
-                        )}
+                      <button onClick={() => generate(true, "update")} disabled={busy || !updateNote.trim()}
+                        className="rounded-lg bg-gradient-to-r from-violet-600 to-purple-600 px-5 py-2 text-xs font-bold text-white hover:shadow-lg transition-all disabled:opacity-50">
+                        {busyAction === "update" ? <span className="inline-flex items-center gap-2"><SpinnerInline /> Updating...</span> :
+                          <span><i className="fa-solid fa-arrow-rotate-right mr-1"></i> Update & regenerate</span>}
                       </button>
                     </div>
                   </div>
                 )}
               </div>
-              </div>{/* end main column */}
+              </div>
 
-              {/* Right-side version panel — appears once more than one version exists */}
               {currentStep?.content && versions.length > 1 && (
                 <aside className="w-72 shrink-0 rounded-xl border border-slate-200 bg-white p-4">
                   <h3 className="text-sm font-bold text-slate-700 mb-3">
                     <i className="fa-solid fa-clock-rotate-left mr-1 brand-text"></i> Versions
                   </h3>
                   <div className="space-y-1.5 max-h-[70vh] overflow-y-auto">
-                    <button
-                      onClick={() => setSelectedVersion(null)}
+                    <button onClick={() => setSelectedVersion(null)}
                       className={`w-full text-left rounded-lg px-3 py-2 text-sm transition border ${
-                        selectedVersion === null
-                          ? "bg-violet-50 border-violet-200"
-                          : "border-transparent hover:bg-slate-50"
-                      }`}
-                    >
+                        selectedVersion === null ? "bg-violet-50 border-violet-200" : "border-transparent hover:bg-slate-50"}`}>
                       <span className="font-bold brand-text">v{currentStep.version}</span>
                       <span className="ml-2 text-xs text-emerald-600 font-semibold">Current</span>
                     </button>
-                    {versions
-                      .filter((v) => v.version !== currentStep.version)
-                      .map((v) => (
-                        <button
-                          key={v.version}
-                          onClick={() => setSelectedVersion(v.version)}
-                          className={`w-full text-left rounded-lg px-3 py-2 transition border ${
-                            selectedVersion === v.version
-                              ? "bg-violet-50 border-violet-200"
-                              : "border-transparent hover:bg-slate-50"
-                          }`}
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="font-bold text-slate-600 text-sm">v{v.version}</span>
-                            <span className="text-[10px] text-slate-400">
-                              {new Date(v.createdAt).toLocaleDateString()}
-                            </span>
-                          </div>
-                          <p className="text-xs text-slate-500 truncate mt-0.5">
-                            {v.updateNote || "Initial generation"}
-                          </p>
-                        </button>
-                      ))}
+                    {versions.filter((v) => v.version !== currentStep.version).map((v) => (
+                      <button key={v.version} onClick={() => setSelectedVersion(v.version)}
+                        className={`w-full text-left rounded-lg px-3 py-2 transition border ${
+                          selectedVersion === v.version ? "bg-violet-50 border-violet-200" : "border-transparent hover:bg-slate-50"}`}>
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-slate-600 text-sm">v{v.version}</span>
+                          <span className="text-[10px] text-slate-400">{new Date(v.createdAt).toLocaleDateString()}</span>
+                        </div>
+                        <p className="text-xs text-slate-500 truncate mt-0.5">{v.updateNote || "Initial generation"}</p>
+                      </button>
+                    ))}
                   </div>
                   {selectedVersion !== null && (
-                    <button
-                      onClick={() => setSelectedVersion(null)}
-                      className="mt-3 w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
-                    >
+                    <button onClick={() => setSelectedVersion(null)}
+                      className="mt-3 w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50">
                       <i className="fa-solid fa-arrow-left mr-1"></i> Back to current
                     </button>
                   )}
@@ -869,9 +747,9 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
               )}
             </div>
           )}
-
         </div>
       </section>
     </main>
+    </ErrorBoundary>
   );
 }

@@ -93,7 +93,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     const text = await extractText(buffer, file.name, file.type);
     if (!text.trim()) throw new Error("No extractable text found in this file.");
     await prisma.document.update({ where: { id: doc.id }, data: { text } });
-    const chunks = await indexDocument(doc.id);
+    const chunks = await indexDocument(doc.id, { userId, projectId: params.id });
     await prisma.document.update({ where: { id: doc.id }, data: { status: "ready" } });
     return NextResponse.json({
       document: serialize({ ...doc, status: "ready", chunks }),

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { PageLoader, SkeletonBlock } from "@/components/LoadingSpinner";
+import ErrorBoundary from "@/components/ErrorBoundary";
 
 interface ProjectRow {
   id: string;
@@ -34,6 +35,7 @@ export default function ProjectsPage() {
   if (loading) return <PageLoader message="Loading projects..." />;
 
   return (
+    <ErrorBoundary>
     <main className="w-full min-h-screen bg-slate-100">
       <div className="w-full px-5 py-8">
         <div className="max-w-6xl mx-auto">
@@ -137,5 +139,6 @@ export default function ProjectsPage() {
         </div>
       </div>
     </main>
+    </ErrorBoundary>
   );
 }

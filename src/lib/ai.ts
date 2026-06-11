@@ -5,16 +5,18 @@ export interface ChatMessage {
   content: string;
 }
 
+export interface TokenUsage {
+  inputTokens: number;
+  outputTokens: number;
+}
+
 export interface CompletionResult {
   text: string;
   provider: string;
   model: string;
+  usage: TokenUsage;
 }
 
-/**
- * Run a chat completion against the selected provider.
- * `modelOverride` lets a project pin a specific model.
- */
 export async function complete(
   providerKey: string,
   messages: ChatMessage[],
@@ -28,24 +30,24 @@ export async function complete(
   }
   const model = modelOverride?.trim() || provider.model;
 
-  const text =
+  const start = Date.now();
+
+  const result =
     provider.protocol === "anthropic"
       ? await callAnthropic(provider, model, messages)
       : await callOpenAICompatible(provider, model, messages);
 
-  return { text: stripReasoning(text), provider: provider.key, model };
+  return {
+    text: stripReasoning(result.text),
+    provider: provider.key,
+    model,
+    usage: result.usage,
+  };
 }
 
-/**
- * Reasoning models (e.g. MiniMax-M2, DeepSeek-R1) prepend a chain-of-thought
- * block. Strip it so only the final deliverable is stored/displayed.
- */
 function stripReasoning(raw: string): string {
   let out = raw;
-  // Remove complete <think>…</think> / <reasoning>…</reasoning> blocks.
   out = out.replace(/<(think|reasoning)>[\s\S]*?<\/\1>/gi, "");
-  // If an opening tag has no close (truncated), drop everything up to the
-  // last close tag, otherwise drop the dangling open tag.
   const danglingOpen = /<(?:think|reasoning)>/i;
   if (danglingOpen.test(out)) {
     const lastClose = out.search(/<\/(?:think|reasoning)>/i);
@@ -57,10 +59,6 @@ function stripReasoning(raw: string): string {
   return removeEmDashes(out).trim();
 }
 
-/**
- * Safety net: the deliverables must never contain em dashes or en dashes.
- * Spaced dashes become a comma; bare dashes become a hyphen.
- */
 function removeEmDashes(s: string): string {
   return s
     .replace(/\s*[—–]\s*/g, (m) => (/\s/.test(m) ? ", " : "-"))
@@ -70,23 +68,13 @@ function removeEmDashes(s: string): string {
 const CONTINUE_MSG =
   "Continue the deliverable from exactly where you stopped. Do not repeat any text you already wrote, and do not add any preface. Continue mid-sentence if needed.";
 
-// Per-request timeout for a single provider call. A hung provider otherwise
-// keeps the HTTP request alive until the upstream proxy kills it with a 502.
-// Reasoning models (MiniMax-M2, DeepSeek-R1) spend minutes on hidden thinking
-// before the first token, so 120s was far too short. Override with
-// AI_REQUEST_TIMEOUT_MS (default 300s).
 const REQUEST_TIMEOUT_MS = Number(process.env.AI_REQUEST_TIMEOUT_MS) || 300_000;
 
-// How many times we re-prompt the model to continue a length-truncated answer.
-// Each attempt is a full provider call, so keep this bounded. Override with
-// AI_MAX_CONTINUATIONS (default 5).
 const MAX_CONTINUATIONS = Math.max(
   1,
   Number(process.env.AI_MAX_CONTINUATIONS) || 5
 );
 
-// fetch() with an AbortController-backed timeout so a slow/hung provider fails
-// fast with a clear error instead of hanging for minutes.
 async function fetchWithTimeout(
   url: string,
   init: RequestInit,
@@ -110,16 +98,21 @@ async function fetchWithTimeout(
   }
 }
 
+interface ProviderCallResult {
+  text: string;
+  usage: TokenUsage;
+}
+
 async function callOpenAICompatible(
   provider: ResolvedProvider,
   model: string,
   messages: ChatMessage[]
-): Promise<string> {
+): Promise<ProviderCallResult> {
   const convo: ChatMessage[] = [...messages];
   let full = "";
+  let totalInput = 0;
+  let totalOutput = 0;
 
-  // Continue automatically while the model stops because it hit the token
-  // limit, so long SOWs are never returned half-finished.
   for (let attempt = 0; attempt < MAX_CONTINUATIONS; attempt++) {
     const res = await fetchWithTimeout(
       `${trimSlash(provider.baseUrl)}/chat/completions`,
@@ -153,6 +146,14 @@ async function callOpenAICompatible(
     }
     full += piece;
 
+    if (data?.usage) {
+      totalInput += data.usage.prompt_tokens || 0;
+      totalOutput += data.usage.completion_tokens || 0;
+    } else {
+      totalInput += estimateTokens(convo.map((m) => m.content).join(""));
+      totalOutput += estimateTokens(piece);
+    }
+
     const finish = choice?.finish_reason;
     if (finish !== "length" || !piece) break;
 
@@ -160,14 +161,14 @@ async function callOpenAICompatible(
     convo.push({ role: "user", content: CONTINUE_MSG });
   }
 
-  return full;
+  return { text: full, usage: { inputTokens: totalInput, outputTokens: totalOutput } };
 }
 
 async function callAnthropic(
   provider: ResolvedProvider,
   model: string,
   messages: ChatMessage[]
-): Promise<string> {
+): Promise<ProviderCallResult> {
   const system = messages
     .filter((m) => m.role === "system")
     .map((m) => m.content)
@@ -177,6 +178,9 @@ async function callAnthropic(
     .map((m) => ({ role: m.role, content: m.content }));
 
   let full = "";
+  let totalInput = 0;
+  let totalOutput = 0;
+
   for (let attempt = 0; attempt < MAX_CONTINUATIONS; attempt++) {
     const res = await fetchWithTimeout(
       `${trimSlash(provider.baseUrl)}/messages`,
@@ -212,11 +216,27 @@ async function callAnthropic(
     }
     full += piece;
 
+    if (data?.usage) {
+      const inTokens =
+        (data.usage.input_tokens || 0) +
+        (data.usage.cache_read_input_tokens || 0) +
+        (data.usage.cache_creation_input_tokens || 0);
+      totalInput += inTokens;
+      totalOutput += data.usage.output_tokens || 0;
+    } else {
+      totalInput += estimateTokens(system + turns.map((t) => t.content).join(""));
+      totalOutput += estimateTokens(piece);
+    }
+
     if (data?.stop_reason !== "max_tokens" || !piece) break;
     turns.push({ role: "assistant", content: piece });
     turns.push({ role: "user", content: CONTINUE_MSG });
   }
-  return full;
+  return { text: full, usage: { inputTokens: totalInput, outputTokens: totalOutput } };
+}
+
+function estimateTokens(text: string): number {
+  return Math.ceil(text.length / 4);
 }
 
 function trimSlash(s: string): string {

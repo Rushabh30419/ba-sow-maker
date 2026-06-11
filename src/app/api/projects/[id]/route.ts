@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, serialize } from "@/lib/prisma";
 import { requireUserId } from "@/lib/auth";
+import { updateProjectSchema, validateBody } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,6 @@ async function authed(): Promise<string | null> {
   }
 }
 
-// Fetch a project with all its steps (scoped to the owner).
 export async function GET(_req: NextRequest, { params }: Ctx) {
   const userId = await authed();
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -31,7 +31,6 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
   return NextResponse.json({ project: serialize(project) });
 }
 
-// Update editable project fields (requirements, provider, model, branding...).
 export async function PATCH(req: NextRequest, { params }: Ctx) {
   const userId = await authed();
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -39,10 +38,18 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
   const owned = await prisma.project.findFirst({ where: { id: params.id, userId } });
   if (!owned) return NextResponse.json({ error: "not found" }, { status: 404 });
 
-  const body = await req.json().catch(() => ({}));
+  const raw = await req.json().catch(() => ({}));
+  let body;
+  try {
+    body = validateBody(updateProjectSchema, raw);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Invalid request body";
+    return NextResponse.json({ error: msg }, { status: 400 });
+  }
+
   const data: Record<string, unknown> = {};
-  for (const f of ["name", "clientName", "requirements", "provider", "model", "logoUrl", "status"]) {
-    if (f in body) data[f] = body[f] === null ? null : String(body[f]);
+  for (const [k, v] of Object.entries(body)) {
+    if (v !== undefined) data[k] = v;
   }
   if (Object.keys(data).length === 0) {
     return NextResponse.json({ error: "nothing to update" }, { status: 400 });
@@ -51,7 +58,6 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
   return NextResponse.json({ project: serialize(project) });
 }
 
-// Delete a project (cascades to steps, versions, documents, chats).
 export async function DELETE(_req: NextRequest, { params }: Ctx) {
   const userId = await authed();
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

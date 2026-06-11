@@ -5,8 +5,14 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ user: null }, { status: 200 });
-  return NextResponse.json({
-    user: { id: user.id, email: user.email, name: user.name },
-  });
+  if (!user) {
+    return NextResponse.json({ user: null });
+  }
+  const fullUser = await import("@/lib/prisma").then((m) =>
+    m.prisma.user.findUnique({
+      where: { id: user.sub as string },
+      select: { id: true, email: true, name: true, role: true },
+    })
+  );
+  return NextResponse.json({ user: fullUser });
 }

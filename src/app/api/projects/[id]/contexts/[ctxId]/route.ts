@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, serialize } from "@/lib/prisma";
 import { requireUserId } from "@/lib/auth";
+import { updateContextSchema, validateBody } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
@@ -25,8 +26,15 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
   if (!(await ownContext(params.id, params.ctxId, userId)))
     return NextResponse.json({ error: "not found" }, { status: 404 });
 
-  const body = await req.json().catch(() => ({}));
-  const name = String(body.name || "").trim();
+  const raw = await req.json().catch(() => ({}));
+  let body;
+  try {
+    body = validateBody(updateContextSchema, raw);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Invalid request body";
+    return NextResponse.json({ error: msg }, { status: 400 });
+  }
+  const name = body.name.trim();
   if (!name) return NextResponse.json({ error: "name is required" }, { status: 400 });
 
   const context = await prisma.chatContext.update({

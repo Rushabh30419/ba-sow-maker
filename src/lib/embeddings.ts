@@ -1,4 +1,5 @@
 import { resolveProvider } from "./providers";
+import { recordUsage } from "./usage";
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Embeddings for the RAG store.
@@ -35,7 +36,8 @@ function trimSlash(s: string): string {
 /** Embed an array of texts. `kind` lets MiniMax distinguish stored docs vs queries. */
 export async function embed(
   texts: string[],
-  kind: "db" | "query" = "db"
+  kind: "db" | "query" = "db",
+  opts: { userId?: string; projectId?: string } = {}
 ): Promise<number[][]> {
   if (texts.length === 0) return [];
   const key = providerKey();
@@ -57,13 +59,29 @@ export async function embed(
   const model = modelName();
   const base = trimSlash(provider.baseUrl);
 
-  const vectors =
+  const start = Date.now();
+  const result =
     key === "minimax"
       ? await embedMiniMax(base, provider.apiKey, model, texts, kind)
       : await embedOpenAICompatible(base, provider.apiKey, model, texts);
 
-  checkDim(vectors);
-  return vectors;
+  checkDim(result.vectors);
+
+  if (opts.userId && result.usage) {
+    try {
+      await recordUsage({
+        userId: opts.userId,
+        projectId: opts.projectId,
+        kind: "embedding",
+        provider: key,
+        model,
+        usage: result.usage,
+        durationMs: Date.now() - start,
+      });
+    } catch {}
+  }
+
+  return result.vectors;
 }
 
 function checkDim(vectors: number[][]): void {
@@ -76,8 +94,12 @@ function checkDim(vectors: number[][]): void {
   }
 }
 
-export async function embedOne(text: string, kind: "db" | "query" = "query"): Promise<number[]> {
-  const [v] = await embed([text], kind);
+export async function embedOne(
+  text: string,
+  kind: "db" | "query" = "query",
+  opts: { userId?: string; projectId?: string } = {}
+): Promise<number[]> {
+  const [v] = await embed([text], kind, opts);
   return v;
 }
 
@@ -107,7 +129,7 @@ async function embedOpenAICompatible(
   apiKey: string,
   model: string,
   texts: string[]
-): Promise<number[][]> {
+): Promise<{ vectors: number[][]; usage?: { inputTokens: number; outputTokens: number } }> {
   const res = await fetch(`${base}/embeddings`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
@@ -119,7 +141,10 @@ async function embedOpenAICompatible(
   const data = await res.json();
   const rows = data?.data;
   if (!Array.isArray(rows)) throw new Error("Unexpected embeddings response shape.");
-  return rows.map((r: { embedding: number[] }) => r.embedding);
+  const usage = data?.usage
+    ? { inputTokens: data.usage.prompt_tokens || 0, outputTokens: 0 }
+    : undefined;
+  return { vectors: rows.map((r: { embedding: number[] }) => r.embedding), usage };
 }
 
 async function embedMiniMax(
@@ -128,7 +153,7 @@ async function embedMiniMax(
   model: string,
   texts: string[],
   kind: "db" | "query"
-): Promise<number[][]> {
+): Promise<{ vectors: number[][]; usage?: { inputTokens: number; outputTokens: number } }> {
   const res = await fetch(`${base}/embeddings`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
@@ -139,9 +164,20 @@ async function embedMiniMax(
   }
   const data = await res.json();
   // MiniMax returns { vectors: number[][] }. Fall back to OpenAI shape just in case.
-  if (Array.isArray(data?.vectors)) return data.vectors;
-  if (Array.isArray(data?.data)) return data.data.map((r: { embedding: number[] }) => r.embedding);
-  throw new Error("Unexpected MiniMax embeddings response shape.");
+  let vectors: number[][];
+  if (Array.isArray(data?.vectors)) vectors = data.vectors;
+  else if (Array.isArray(data?.data))
+    vectors = data.data.map((r: { embedding: number[] }) => r.embedding);
+  else throw new Error("Unexpected MiniMax embeddings response shape.");
+
+  const usage = data?.usage
+    ? {
+        inputTokens:
+          data.usage.prompt_tokens || data.usage.input_tokens || data.usage.total_tokens || 0,
+        outputTokens: 0,
+      }
+    : undefined;
+  return { vectors, usage };
 }
 
 /** Format a JS number[] as a pgvector literal: '[0.1,0.2,...]'. */

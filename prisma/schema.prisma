@@ -25,13 +25,16 @@ model User {
   email        String   @unique
   name         String?
   passwordHash String   @map("password_hash")
+  role         String   @default("user") // "user" | "admin"
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
-  projects     Project[]
-  settings     UserSetting[]
-  documents    Document[]
-  chatContexts ChatContext[]
+  projects       Project[]
+  settings       UserSetting[]
+  documents      Document[]
+  chatContexts   ChatContext[]
+  generationJobs GenerationJob[]
+  generationUsage GenerationUsage[]
 
   @@map("users")
 }
@@ -61,28 +64,29 @@ model Project {
   name         String
   clientName   String?  @map("client_name")
   logoUrl      String?  @map("logo_url")
-  requirements String?  // the pasted project details (may hold HTML from TipTap)
-  provider     String?  // selected AI provider key
-  model        String?  // model override
+  requirements String?
+  focusNote    String?  @map("focus_note")
+  provider     String?
+  model        String?
   status       String   @default("draft")
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
-  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  steps        ProjectStep[]
-  versions     StepVersion[]
-  documents    Document[]
-  chatContexts ChatContext[]
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  steps         ProjectStep[]
+  versions      StepVersion[]
+  documents     Document[]
+  chatContexts  ChatContext[]
+  generationJobs GenerationJob[]
 
   @@index([userId])
   @@map("projects")
 }
 
-// Latest version of each generated step (questions | sow | milestones).
 model ProjectStep {
   id        BigInt   @id @default(autoincrement())
   projectId String   @map("project_id")
-  stepKey   String   @map("step_key") // questions | sow | milestones
+  stepKey   String   @map("step_key")
   title     String?
   content   String?
   version   Int      @default(1)
@@ -99,14 +103,13 @@ model ProjectStep {
   @@map("project_steps")
 }
 
-// Full history of every generation / regeneration.
 model StepVersion {
   id         BigInt   @id @default(autoincrement())
   projectId  String   @map("project_id")
   stepKey    String   @map("step_key")
   version    Int
   content    String?
-  updateNote String?  @map("update_note") // change prompt that produced this version
+  updateNote String?  @map("update_note")
   provider   String?
   model      String?
   createdAt  DateTime @default(now()) @map("created_at")
@@ -118,18 +121,64 @@ model StepVersion {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+//  Document type registry (replaces hardcoded STEPS array)
+// ─────────────────────────────────────────────────────────────────────────────
+model DocumentType {
+  id                String   @id @default(uuid())
+  key               String   @unique
+  label             String
+  blurb             String?
+  icon              String?
+  gradient          String?
+  sortOrder         Int      @default(0)
+  enabled           Boolean  @default(true)
+  systemPrompt      String?
+  userTemplate      String?
+  formatMd          String?
+  dependsOn         String[]
+  includeInFullFlow Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("document_types")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Generation jobs (Full Flow + single-step background runner)
+// ─────────────────────────────────────────────────────────────────────────────
+model GenerationJob {
+  id        String   @id @default(uuid())
+  projectId String
+  userId    String
+  status    String   @default("queued") // queued | running | completed | failed | cancelled
+  steps     Json     // [{key, status, error?, usageId?, startedAt?, completedAt?}]
+  provider  String
+  model     String?
+  focusNote String?  @map("focus_note")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([userId, createdAt])
+  @@map("generation_jobs")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 //  RAG: uploaded documents + their embedded chunks
 // ─────────────────────────────────────────────────────────────────────────────
 model Document {
   id        String   @id @default(uuid())
   projectId String   @map("project_id")
   userId    String   @map("user_id")
-  contextId String?  @map("context_id") // optional: scoped to a chat context
+  contextId String?  @map("context_id")
   filename  String
   mimeType  String?  @map("mime_type")
-  source    String?  // free-text context label (e.g. "Client brief", "Kickoff call")
+  source    String?
   bytes     Int      @default(0)
-  text      String?  // extracted plain text
+  text      String?
   status    String   @default("processing") // processing | ready | failed
   error     String?
   createdAt DateTime @default(now()) @map("created_at")
@@ -151,8 +200,6 @@ model DocumentChunk {
   contextId  String?  @map("context_id")
   idx        Int      @default(0)
   content    String
-  // embedding vector — dimension must match EMBEDDINGS_DIM.
-  // 1024 = BAAI/bge-m3 (the default local TEI model). Managed via raw SQL.
   embedding  Unsupported("vector(1024)")?
   createdAt  DateTime @default(now()) @map("created_at")
 
@@ -164,13 +211,13 @@ model DocumentChunk {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-//  Chat: user-named contexts (NOT platform-specific labels) + messages
+//  Chat: user-named contexts + messages
 // ─────────────────────────────────────────────────────────────────────────────
 model ChatContext {
   id        String   @id @default(uuid())
   projectId String   @map("project_id")
   userId    String   @map("user_id")
-  name      String // free-form, e.g. "General", "Client thread", anything the user types
+  name      String
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
@@ -186,9 +233,9 @@ model ChatContext {
 model ChatMessage {
   id        BigInt   @id @default(autoincrement())
   contextId String   @map("context_id")
-  role      String // user | assistant
+  role      String   // user | assistant
   content   String
-  citations String?  // JSON array of {documentId, filename, snippet}
+  citations String?
   createdAt DateTime @default(now()) @map("created_at")
 
   context ChatContext @relation(fields: [contextId], references: [id], onDelete: Cascade)
@@ -197,7 +244,64 @@ model ChatMessage {
   @@map("chat_messages")
 }
 
-// Global key/value settings (system-wide defaults / seeds).
+// ─────────────────────────────────────────────────────────────────────────────
+//  Token & cost tracking
+// ─────────────────────────────────────────────────────────────────────────────
+model GenerationUsage {
+  id           BigInt   @id @default(autoincrement())
+  userId       String   @map("user_id")
+  projectId    String?  @map("project_id")
+  stepKey      String?  @map("step_key")
+  jobId        String?
+  kind         String   // "step" | "chat" | "full_flow" | "embedding" | "search"
+  provider     String
+  model        String
+  inputTokens  Int      @default(0) @map("input_tokens")
+  outputTokens Int      @default(0) @map("output_tokens")
+  costUsd      Decimal  @default(0) @db.Decimal(12, 6) @map("cost_usd")
+  durationMs   Int?     @map("duration_ms")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([projectId])
+  @@index([kind, createdAt])
+  @@map("generation_usage")
+}
+
+model ModelPricing {
+  id            BigInt   @id @default(autoincrement())
+  provider      String
+  model         String
+  inputPerMtok  Decimal  @db.Decimal(10, 4) @map("input_per_mtok")
+  outputPerMtok Decimal  @db.Decimal(10, 4) @map("output_per_mtok")
+  active        Boolean  @default(true)
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@unique([provider, model])
+  @@map("model_pricing")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Prompt versioning (audit trail for admin edits)
+// ─────────────────────────────────────────────────────────────────────────────
+model PromptVersion {
+  id              BigInt   @id @default(autoincrement())
+  documentTypeKey String?  @map("document_type_key")
+  field           String   // "systemPrompt" | "userTemplate" | "formatMd"
+  previousValue   String?  @map("previous_value")
+  newValue        String?  @map("new_value")
+  changedById     String?  @map("changed_by")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@index([documentTypeKey, field, createdAt])
+  @@map("prompt_versions")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Global key/value settings (system-wide defaults / seeds)
+// ─────────────────────────────────────────────────────────────────────────────
 model AppSetting {
   key       String   @id @map("setting_key")
   value     String?  @map("setting_value")

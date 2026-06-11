@@ -7,11 +7,10 @@ import {
   SETTING_KEYS,
   type SettingKey,
 } from "@/lib/settings";
+import { settingsSchema, validateBody } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
-// Return the current user's settings (with defaults filled in) + the defaults
-// themselves so the UI can show "Reset to default".
 export async function GET() {
   let userId: string;
   try {
@@ -23,7 +22,6 @@ export async function GET() {
   return NextResponse.json({ settings, defaults: DEFAULTS });
 }
 
-// Upsert one or more of the user's settings.
 export async function PUT(req: NextRequest) {
   let userId: string;
   try {
@@ -31,10 +29,17 @@ export async function PUT(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const body = await req.json().catch(() => ({}));
+  const raw = await req.json().catch(() => ({}));
+  let body;
+  try {
+    body = validateBody(settingsSchema, raw);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Invalid request body";
+    return NextResponse.json({ error: msg }, { status: 400 });
+  }
   const patch: Partial<Record<SettingKey, string | null>> = {};
   for (const key of SETTING_KEYS) {
-    if (key in body) patch[key] = body[key] == null ? null : String(body[key]);
+    if (key in body) patch[key] = body[key as keyof typeof body] == null ? null : String(body[key as keyof typeof body]);
   }
   if (Object.keys(patch).length === 0) {
     return NextResponse.json({ error: "nothing to update" }, { status: 400 });

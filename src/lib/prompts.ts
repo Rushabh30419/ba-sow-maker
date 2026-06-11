@@ -1,4 +1,14 @@
 import type { ChatMessage } from "./ai";
+import { prisma } from "./prisma";
+import { renderTemplate } from "./template-engine";
+
+export interface DocumentTypeConfig {
+  key: string;
+  label: string;
+  systemPrompt?: string | null;
+  userTemplate?: string | null;
+  formatMd?: string | null;
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  The mindset. Every generation is grounded in this persona.
@@ -254,5 +264,142 @@ preserving everything still valid. Keep the same format. Do not use em dashes.`;
   return [
     { role: "system", content: opts?.aiInstructions?.trim() || BA_MINDSET },
     { role: "user", content: instruction },
+  ];
+}
+
+let docTypeCache: { at: number; types: DocumentTypeConfig[] } | null = null;
+
+async function loadDocumentTypes(): Promise<DocumentTypeConfig[]> {
+  if (docTypeCache && Date.now() - docTypeCache.at < 60_000) {
+    return docTypeCache.types;
+  }
+  try {
+    const rows = await prisma.documentType.findMany({
+      select: {
+        key: true,
+        label: true,
+        systemPrompt: true,
+        userTemplate: true,
+        formatMd: true,
+      },
+    });
+    docTypeCache = { at: Date.now(), types: rows };
+    return rows;
+  } catch {
+    return docTypeCache?.types || [];
+  }
+}
+
+export function clearDocumentTypeCache(): void {
+  docTypeCache = null;
+}
+
+export interface RegistryOpts {
+  systemPrompt?: string;
+  userTemplate?: string;
+  formatMd?: string;
+  /** Sibling generated content keyed by stepKey, for `{{sibling:<key>}}` placeholders. */
+  siblings?: Record<string, string>;
+  /** RAG retrieved context, for `{{rag_context}}`. */
+  ragContext?: string;
+}
+
+/**
+ * Build a prompt from a DocumentType registry row. Uses the type's own
+ * `userTemplate` (with placeholder substitution) and `systemPrompt` if present,
+ * otherwise falls back to the user's `aiInstructions` / `BA_MINDSET`.
+ */
+export function buildMessagesFromType(
+  type: DocumentTypeConfig,
+  p: ProjectContext,
+  opts: RegistryOpts = {}
+): ChatMessage[] {
+  const vars: Record<string, string> = {
+    project_name: p.name || "",
+    client: p.clientName || "",
+    requirements: p.requirements || "",
+    rag_context: opts.ragContext || "",
+  };
+  for (const [k, v] of Object.entries(opts.siblings || {})) {
+    vars[`sibling:${k}`] = v;
+  }
+
+  const userContent = opts.userTemplate?.trim()
+    ? renderTemplate(opts.userTemplate, vars)
+    : renderTemplate(
+        `# ${type.label}: {{project_name}}\n\n**Client:** {{client}}\n\nGenerate this deliverable based on the requirements below.\n\n## Requirements\n{{requirements}}`,
+        vars
+      );
+
+  return [
+    {
+      role: "system",
+      content:
+        opts.systemPrompt?.trim() ||
+        BA_MINDSET,
+    },
+    { role: "user", content: userContent },
+  ];
+}
+
+/**
+ * High-level: load a DocumentType from DB and build the prompt messages.
+ * Throws if the key is unknown. Used by the generate route to handle any
+ * registered type (questions, sow, milestones, prd, architecture, estimate,
+ * risks, proposal, etc.).
+ */
+export async function buildMessagesForStep(
+  stepKey: string,
+  p: ProjectContext,
+  opts: {
+    sowFormat?: string;
+    updateNote?: string;
+    focusNote?: string;
+    previousContent?: string;
+    aiInstructions?: string;
+    ragContext?: string;
+  } = {}
+): Promise<ChatMessage[]> {
+  const types = await loadDocumentTypes();
+  const type = types.find((t) => t.key === stepKey);
+  if (!type) {
+    throw new Error(`Unknown document type "${stepKey}"`);
+  }
+
+  const vars: Record<string, string> = {
+    project_name: p.name || "",
+    client: p.clientName || "",
+    requirements: p.requirements || "",
+  };
+
+  const formatMd = type.formatMd || "";
+  const sowFormatHint =
+    stepKey === "sow" ? opts.sowFormat || DEFAULT_SOW_FORMAT : formatMd;
+
+  const userTemplate = type.userTemplate?.trim()
+    ? renderTemplate(type.userTemplate, vars)
+    : renderTemplate(
+        `# ${type.label}: {{project_name}}\n\n**Client:** {{client}}\n\nGenerate this deliverable based on the requirements below.\n\n## Requirements\n{{requirements}}` +
+          (sowFormatHint ? `\n\n## Output format\n${sowFormatHint}` : ""),
+        vars
+      );
+
+  let userContent = userTemplate;
+  if (opts.ragContext?.trim()) {
+    userContent += `\n\n----------------------------------------\nREFERENCE MATERIAL retrieved from the project's uploaded documents. Treat this as authoritative context. If it conflicts with the brief, prefer the brief and note the conflict.\n"""\n${opts.ragContext}\n"""`;
+  }
+  if (opts.focusNote?.trim() && !opts.previousContent) {
+    userContent += `\n\n----------------------------------------\nADDITIONAL FOCUS from the BA (high priority):\n"""\n${opts.focusNote.trim()}\n"""`;
+  }
+  if (opts.updateNote && opts.previousContent) {
+    userContent += `\n\n----------------------------------------\nTHIS IS A REVISION. PREVIOUS VERSION:\n"""\n${opts.previousContent}\n"""\n\nREQUESTED UPDATE:\n"""\n${opts.updateNote}\n"""\n\nRegenerate the COMPLETE deliverable (not a diff) incorporating the update. Keep the format. Do not use em dashes.`;
+  }
+
+  return [
+    {
+      role: "system",
+      content: type.systemPrompt?.trim() || opts.aiInstructions?.trim() || BA_MINDSET,
+    },
+    { role: "user", content: userContent },
   ];
 }

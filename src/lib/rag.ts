@@ -37,7 +37,10 @@ export function chunkText(text: string): string[] {
 }
 
 /** Embed + store all chunks for a document. Replaces any existing chunks. */
-export async function indexDocument(documentId: string): Promise<number> {
+export async function indexDocument(
+  documentId: string,
+  opts: { userId?: string; projectId?: string } = {}
+): Promise<number> {
   const doc = await prisma.document.findUnique({ where: { id: documentId } });
   if (!doc || !doc.text) return 0;
 
@@ -52,7 +55,7 @@ export async function indexDocument(documentId: string): Promise<number> {
   let stored = 0;
   for (let i = 0; i < chunks.length; i += BATCH) {
     const slice = chunks.slice(i, i + BATCH);
-    const vectors = await embed(slice, "db");
+    const vectors = await embed(slice, "db", { userId: opts.userId, projectId: opts.projectId });
     for (let j = 0; j < slice.length; j++) {
       const idx = i + j;
       const vecLiteral = toVectorLiteral(vectors[j]);
@@ -82,12 +85,12 @@ export interface RetrievedChunk {
 export async function retrieve(
   query: string,
   projectId: string,
-  opts: { contextId?: string | null; limit?: number } = {}
+  opts: { contextId?: string | null; limit?: number; userId?: string } = {}
 ): Promise<RetrievedChunk[]> {
   const limit = opts.limit ?? 6;
   let qvec: number[];
   try {
-    qvec = await embedOne(query, "query");
+    qvec = await embedOne(query, "query", { userId: opts.userId, projectId });
   } catch {
     return []; // embeddings unavailable -> degrade gracefully (chat still works)
   }
