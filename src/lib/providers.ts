@@ -22,7 +22,7 @@ const REGISTRY: ProviderDef[] = [
     envKey: "ZAI_API_KEY",
     envBase: "ZAI_BASE_URL",
     envModel: "ZAI_MODEL",
-    defaultBase: "https://api.z.ai/api/paas/v4",
+    defaultBase: "https://api.z.ai/api/coding/paas/v4",
     defaultModel: "glm-4.6",
   },
   {
