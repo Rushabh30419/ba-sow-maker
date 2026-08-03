@@ -13,7 +13,7 @@ describe("SSE streaming endpoint", () => {
     expect(valid.focusNote).toBe("test focus");
   });
 
-  it("rejects missing stepKey", () => {
+  it("rejects missing stepKey", async () => {
     const { generateSchema } = await import("../validation");
     expect(() => generateSchema.parse({})).toThrow();
   });
