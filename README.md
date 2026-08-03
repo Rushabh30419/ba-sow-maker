@@ -40,13 +40,13 @@ pack), branded with the user's logo and colors, and never contain em dashes.
 ## Stack
 
 Next.js 14 (App Router, TypeScript) · Tailwind CSS · Prisma · PostgreSQL + pgvector ·
-jose (JWT) · bcryptjs · TipTap · Docker.
+Redis (optional) · jose (JWT) · bcryptjs · TipTap · Docker.
 
 ## Quick start (Docker — recommended)
 
-The bundled `docker-compose.yml` runs Postgres (with pgvector) and the app.
-Published ports are in the 10000 series: app `10000`, Postgres `15432`,
-embeddings `18080`.
+The bundled `docker-compose.yml` runs Postgres (with pgvector), Redis and the
+app. Published ports are in the 10000 series: app `10000`, Postgres `15432`,
+Redis `16379`, embeddings `18080`.
 
 Two ways to start, depending on where embeddings come from:
 
@@ -73,6 +73,18 @@ npm install
 npm run db:push
 npm run dev                     # http://localhost:3000
 ```
+
+## Infrastructure
+
+Configuration, logging, errors, caching, rate limiting and the API route
+factory are documented in [docs/infrastructure.md](docs/infrastructure.md).
+Two things worth knowing up front:
+
+- **Redis is optional.** Leave `REDIS_URL` unset and the cache, rate limiter and
+  job queue use in-process memory, which is correct for a single instance. Set
+  it once you run more than one, so they share state.
+- **`GET /api/health`** returns `200` when the environment validates and the
+  database answers, `503` otherwise. Point your orchestrator's probe at it.
 
 ## Manual setup (no Docker)
 

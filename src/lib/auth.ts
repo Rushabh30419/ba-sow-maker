@@ -3,6 +3,7 @@ import { SignJWT, jwtVerify } from "jose";
 import bcrypt from "bcryptjs";
 import { prisma } from "./prisma";
 import { SESSION_COOKIE, SESSION_MAX_AGE as MAX_AGE } from "./auth-constants";
+import { UnauthorizedError } from "./errors";
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Session auth: email + password, signed JWT stored in an httpOnly cookie.
@@ -96,9 +97,7 @@ export async function requireUserId(): Promise<string> {
   return session.sub;
 }
 
-export class UnauthorizedError extends Error {
-  constructor() {
-    super("Unauthorized");
-    this.name = "UnauthorizedError";
-  }
-}
+// Re-exported so the many routes that already import it from here keep working;
+// the canonical definition now lives in ./errors alongside the other typed
+// application errors.
+export { UnauthorizedError };

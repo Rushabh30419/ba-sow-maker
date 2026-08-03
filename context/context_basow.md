@@ -269,3 +269,16 @@ TASK_COMPLETED
 ## Next Step: Named tunnel + own domain if permanent URL wanted.
 
 TASK_COMPLETED
+
+## Task: Enterprise v2 — Module 1 Infrastructure
+## Action:
+- Committed the pending UI redesign (23 files) on `redesign` as `feat(ui): full visual redesign...`, gitignored DBbackup/, then branched `feature/enterprise-v2`.
+- Built the infrastructure layer: env.ts (lazy zod-validated env), errors.ts (AppError hierarchy + stable codes), logger.ts (JSON structured, redacting, child loggers), redis.ts (optional ioredis, null when REDIS_URL unset), cache.ts (read-through, Redis or in-process), rate-limit.ts (fixed window, fails open), api.ts (route/publicRoute/adminRoute factory), /api/health probe.
+- auth.ts UnauthorizedError moved to errors.ts and re-exported so all 33 existing routes keep compiling.
+- docker-compose: redis service (port 16379, appendonly, healthcheck) + app env wiring. .env.example + README + docs/infrastructure.md.
+- Fixed 2 pre-existing bugs found while getting the suite green: stream.test.ts `it(... )` missing async, and renderTemplate regex `\w+` dropping colon-namespaced keys like {{sibling:sow}}.
+## Result: tsc clean, `next build` clean, `docker compose config` valid, vitest 81/81 pass (46 new).
+## Decision: Redis stays optional with in-process fallback so single-instance and local dev remain zero-config. Rate limiter fails open (availability over strict enforcement) and uses a fixed window — both ceilings marked with ponytail: comments.
+## Next Step: Module 2 Database — Organization + Tenant (2-layer) schema, membership, scoping migration across existing models.
+
+TASK_COMPLETED
