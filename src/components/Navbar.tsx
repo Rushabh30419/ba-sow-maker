@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 const NAV = [
   { href: "/projects", label: "Projects", icon: "fa-folder-open" },
   { href: "/projects/new", label: "New Project", icon: "fa-plus" },
+  { href: "/organizations", label: "Organizations", icon: "fa-building" },
   { href: "/settings", label: "Settings", icon: "fa-gear" },
 ];
 

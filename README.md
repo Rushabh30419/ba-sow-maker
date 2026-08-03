@@ -81,6 +81,13 @@ so a password change or "sign out everywhere" evicts every device. Passwords
 must be at least 12 characters. See
 [docs/authentication.md](docs/authentication.md).
 
+## Organizations
+
+Organization CRUD, member management and token-based invitations live at
+`/organizations`. Rules and the API surface are in
+[docs/organizations.md](docs/organizations.md). There is no mail transport yet:
+creating an invitation returns a link once, and the inviter sends it.
+
 ## Multi-tenancy
 
 Data lives under `Organization > Tenant > Project`. Access is decided by tenant

@@ -314,3 +314,17 @@ TASK_COMPLETED
 ## Next Step: Module 4 Organizations — org CRUD, member management, invitations.
 
 TASK_COMPLETED
+
+## Task: Enterprise v2 — Module 4 Organizations
+## Action:
+- Migration 20260803160000_invitations: Invitation model + InvitationStatus enum. Token stored as SHA-256 hash only; raw value returned once. Deployed to live DB.
+- New src/lib/organizations.ts service holding ALL rules (routes stay thin): requireOrgRole, list/create/get/update/deleteOrganization, listMembers, changeMemberRole, removeMember, create/list/revoke/acceptInvitation.
+- Invariants enforced in the service: last OWNER can't be demoted or removed; only OWNER grants/revokes OWNER or deletes the org; removing a member also deletes their tenant memberships in that org; personal org can't be deleted and stops being personal when a 2nd person joins; can't delete your only org.
+- 11 API routes under /api/organizations/** + /api/invitations/accept, all on the route() factory.
+- UI: /organizations (list + create), /organizations/[orgId] (workspaces, members with inline role select, invitations with copy-once link, danger zone), /invitations/accept (bounces through /login when signed out). Navbar gained an Organizations link.
+- Security choices: requireOrgRole returns the same 403 for non-member and non-existent org; accept returns one message for unknown/used/revoked/expired tokens; accepting requires the signed-in email to match the invited address so a forwarded link can't be redeemed; the token is never written to the audit trail.
+## Result: tsc clean, next build compiled, vitest 185/185 (39 new).
+## Decision: No mail transport — POST invitations returns acceptUrl once and the inviter sends it. Adding SMTP is the Notifications module's job, not this one.
+## Next Step: Module 5 Tenants — workspace CRUD, workspace member management, tenant switcher UI.
+
+TASK_COMPLETED

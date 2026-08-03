@@ -70,6 +70,52 @@ export const switchTenantSchema = z.object({
   tenantId: z.string().uuid("Select a valid workspace."),
 });
 
+// ─────────────────────────────────────────────────────────────────────────────
+//  Organizations
+// ─────────────────────────────────────────────────────────────────────────────
+
+const orgRoleSchema = z.enum(["OWNER", "ADMIN", "BILLING", "MEMBER", "GUEST"]);
+const tenantRoleSchema = z.enum(["ADMIN", "MANAGER", "CONTRIBUTOR", "VIEWER"]);
+
+export const createOrganizationSchema = z.object({
+  name: z.string().trim().min(1, "Name is required.").max(200),
+  slug: z
+    .string()
+    .trim()
+    .max(40)
+    .regex(/^[a-zA-Z0-9- ]*$/, "Use letters, numbers, spaces and hyphens only.")
+    .optional(),
+  tenantName: z.string().trim().max(200).optional(),
+});
+
+export const updateOrganizationSchema = z
+  .object({
+    name: z.string().trim().min(1, "Name cannot be empty.").max(200).optional(),
+    slug: z
+      .string()
+      .trim()
+      .min(1)
+      .max(40)
+      .regex(/^[a-zA-Z0-9- ]+$/, "Use letters, numbers, spaces and hyphens only.")
+      .optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, { message: "Nothing to update." });
+
+export const changeMemberRoleSchema = z.object({
+  role: orgRoleSchema,
+});
+
+export const createInvitationSchema = z.object({
+  email: z.string().trim().toLowerCase().email("Enter a valid email address."),
+  orgRole: orgRoleSchema.default("MEMBER"),
+  tenantId: z.string().uuid().nullish(),
+  tenantRole: tenantRoleSchema.nullish(),
+});
+
+export const acceptInvitationSchema = z.object({
+  token: z.string().min(1, "An invitation token is required.").max(200),
+});
+
 export const createProjectSchema = z.object({
   name: z.string().trim().min(1, "Name is required.").max(500),
   /// Target workspace. Omitted means the caller's first tenant, which is what
