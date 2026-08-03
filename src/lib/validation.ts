@@ -116,6 +116,42 @@ export const acceptInvitationSchema = z.object({
   token: z.string().min(1, "An invitation token is required.").max(200),
 });
 
+// ─────────────────────────────────────────────────────────────────────────────
+//  Workspaces (tenants)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const createTenantSchema = z.object({
+  name: z.string().trim().min(1, "Name is required.").max(200),
+  slug: z
+    .string()
+    .trim()
+    .max(40)
+    .regex(/^[a-zA-Z0-9- ]*$/, "Use letters, numbers, spaces and hyphens only.")
+    .optional(),
+});
+
+export const updateTenantSchema = z
+  .object({
+    name: z.string().trim().min(1, "Name cannot be empty.").max(200).optional(),
+    slug: z
+      .string()
+      .trim()
+      .min(1)
+      .max(40)
+      .regex(/^[a-zA-Z0-9- ]+$/, "Use letters, numbers, spaces and hyphens only.")
+      .optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, { message: "Nothing to update." });
+
+export const addTenantMemberSchema = z.object({
+  userId: z.string().uuid("Select a person to add."),
+  role: tenantRoleSchema.default("CONTRIBUTOR"),
+});
+
+export const changeTenantMemberRoleSchema = z.object({
+  role: tenantRoleSchema,
+});
+
 export const createProjectSchema = z.object({
   name: z.string().trim().min(1, "Name is required.").max(500),
   /// Target workspace. Omitted means the caller's first tenant, which is what

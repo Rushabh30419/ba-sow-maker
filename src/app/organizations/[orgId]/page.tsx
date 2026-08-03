@@ -57,6 +57,7 @@ export default function OrganizationDetailPage() {
   const [inviteRole, setInviteRole] = useState<string>("MEMBER");
   const [inviteTenantId, setInviteTenantId] = useState<string>("");
   const [inviteLink, setInviteLink] = useState<string | null>(null);
+  const [newWorkspace, setNewWorkspace] = useState("");
   const [busy, setBusy] = useState(false);
 
   const canManage = org ? MANAGE_ROLES.includes(org.viewerRole) : false;
@@ -172,7 +173,11 @@ export default function OrganizationDetailPage() {
           <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Workspaces</h2>
           <div className="mt-3 grid gap-2">
             {org.tenants.map((t) => (
-              <div key={t.id} className="card flex items-center justify-between gap-4 p-4">
+              <Link
+                key={t.id}
+                href={`/workspaces/${t.id}`}
+                className="card card-hover flex items-center justify-between gap-4 p-4"
+              >
                 <div>
                   <div className="font-semibold text-slate-900">{t.name}</div>
                   <div className="mt-0.5 text-xs text-slate-500">
@@ -181,9 +186,45 @@ export default function OrganizationDetailPage() {
                   </div>
                 </div>
                 <span className="badge badge-slate">/{t.slug}</span>
-              </div>
+              </Link>
             ))}
           </div>
+
+          {canManage && (
+            <form
+              className="mt-3 flex flex-wrap items-end gap-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!newWorkspace.trim()) return;
+                act(
+                  () =>
+                    fetch(`/api/organizations/${orgId}/tenants`, {
+                      method: "POST",
+                      headers: { "content-type": "application/json" },
+                      body: JSON.stringify({ name: newWorkspace.trim() }),
+                    }),
+                  "Workspace created."
+                ).then(() => setNewWorkspace(""));
+              }}
+            >
+              <input
+                value={newWorkspace}
+                onChange={(e) => setNewWorkspace(e.target.value)}
+                className="input-base max-w-xs"
+                placeholder="New workspace name"
+                maxLength={200}
+                aria-label="New workspace name"
+              />
+              <button
+                type="submit"
+                disabled={busy || !newWorkspace.trim()}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <i className="fa-solid fa-plus mr-2" />
+                Add workspace
+              </button>
+            </form>
+          )}
         </section>
 
         {/* ── Members ────────────────────────────────────────────────── */}

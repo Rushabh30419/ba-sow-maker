@@ -88,6 +88,13 @@ Organization CRUD, member management and token-based invitations live at
 [docs/organizations.md](docs/organizations.md). There is no mail transport yet:
 creating an invitation returns a link once, and the inviter sends it.
 
+## Workspaces
+
+Workspaces (tenants) live inside an organization and are the boundary every
+project belongs to. Organization admins administer every workspace; everyone
+else needs workspace membership. The navbar shows a switcher once you can reach
+more than one. See [docs/tenants.md](docs/tenants.md).
+
 ## Multi-tenancy
 
 Data lives under `Organization > Tenant > Project`. Access is decided by tenant

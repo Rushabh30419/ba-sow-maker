@@ -328,3 +328,16 @@ TASK_COMPLETED
 ## Next Step: Module 5 Tenants — workspace CRUD, workspace member management, tenant switcher UI.
 
 TASK_COMPLETED
+
+## Task: Enterprise v2 — Module 5 Tenants (workspaces)
+## Action:
+- New src/lib/tenants.ts. Core is requireTenantRole(userId, tenantId, allowed): access via EITHER an accepted workspace role OR org OWNER/ADMIN. Returns TenantAccess {tenantId, orgId, tenantRole, orgRole, viaOrg} so the UI can show "Access via organization role".
+- Rules: creating/deleting a workspace is an org-level act (deleting destroys every project inside, so a workspace admin can't do it alone); creator becomes workspace ADMIN so it's never orphaned; org's last workspace can't be deleted; only existing org members can be added to a workspace (outsiders must go through the org invite, the only path that verifies email); you can't remove your own workspace access unless you administer the org; losing the last workspace ADMIN is allowed since org owners still administer it. Plain org MEMBER with no workspace membership is refused — that's what keeps workspaces a real boundary.
+- 10 API routes: /api/organizations/[orgId]/tenants (GET/POST), /api/tenants/[tenantId] (GET/PATCH/DELETE), .../members (GET/POST), .../members/[userId] (PATCH/DELETE), .../addable-members (GET).
+- UI: /workspaces/[tenantId] (settings, member add-picker, role selects, danger zone); org detail page now links workspaces + has an inline create form; Navbar gained a workspace switcher (only rendered when >1 workspace) calling POST /api/auth/tenant then router.refresh().
+- listTenants shows org admins everything, everyone else only workspaces they're in.
+## Result: tsc clean, next build compiled, vitest 216/216 (31 new).
+## Decision: Two access ladders instead of copying org members into every workspace — an org admin shouldn't have to add themselves to manage a workspace, and a workspace admin shouldn't gain org-wide power. viaOrg is surfaced in the UI so nobody wonders why they can see a workspace they were never added to.
+## Next Step: Module 6 Users — profile management, admin user CRUD, platform-role administration.
+
+TASK_COMPLETED

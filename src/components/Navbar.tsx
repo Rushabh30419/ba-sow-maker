@@ -17,12 +17,24 @@ interface Me {
   role?: string;
 }
 
+interface TenantSummary {
+  tenantId: string;
+  tenantName: string;
+  orgId: string;
+  orgName: string;
+  orgPersonal: boolean;
+}
+
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const [brand, setBrand] = useState({ app_name: "BA SOW Maker", logo_url: "/logo.svg" });
   const [me, setMe] = useState<Me | null>(null);
+  const [tenants, setTenants] = useState<TenantSummary[]>([]);
+  const [activeTenantId, setActiveTenantId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [switching, setSwitching] = useState(false);
 
   useEffect(() => {
     fetch("/api/settings")
@@ -37,7 +49,11 @@ export default function Navbar() {
       .catch(() => {});
     fetch("/api/auth/me")
       .then((r) => r.json())
-      .then((d) => setMe(d.user))
+      .then((d) => {
+        setMe(d.user ?? null);
+        setTenants(d.tenants ?? []);
+        setActiveTenantId(d.activeTenant?.tenantId ?? null);
+      })
       .catch(() => {});
   }, [pathname]);
 
@@ -49,8 +65,31 @@ export default function Navbar() {
     router.refresh();
   }
 
+  /** Switch workspace, then reload so every scoped view refetches. */
+  async function switchTenant(tenantId: string) {
+    if (tenantId === activeTenantId) return setSwitcherOpen(false);
+    setSwitching(true);
+    try {
+      const res = await fetch("/api/auth/tenant", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ tenantId }),
+      });
+      if (res.ok) {
+        setActiveTenantId(tenantId);
+        setSwitcherOpen(false);
+        router.refresh();
+      }
+    } finally {
+      setSwitching(false);
+    }
+  }
+
   const initial = (me?.name || me?.email || "?").charAt(0).toUpperCase();
   const isAdmin = me?.role === "admin";
+  const activeTenant = tenants.find((t) => t.tenantId === activeTenantId) ?? null;
+  // A single personal workspace is not a choice worth rendering a control for.
+  const showSwitcher = tenants.length > 1;
 
   return (
     <header className="sticky top-0 z-50 navbar-glass">
@@ -64,6 +103,58 @@ export default function Navbar() {
           </a>
 
           <nav className="flex items-center gap-1">
+            {showSwitcher && activeTenant && (
+              <div className="relative mr-1">
+                <button
+                  onClick={() => setSwitcherOpen((v) => !v)}
+                  disabled={switching}
+                  aria-haspopup="listbox"
+                  aria-expanded={switcherOpen}
+                  className="flex max-w-[220px] items-center gap-2 rounded-full border border-white/10 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/15"
+                >
+                  <i className="fa-solid fa-layer-group text-[11px] text-white/70" />
+                  <span className="truncate">{activeTenant.tenantName}</span>
+                  <i className="fa-solid fa-chevron-down text-[9px] text-white/70" />
+                </button>
+                {switcherOpen && (
+                  <>
+                    <div className="fixed inset-0 z-10" onClick={() => setSwitcherOpen(false)} />
+                    <div
+                      role="listbox"
+                      className="anim-fade-in absolute left-0 z-20 mt-2 max-h-80 w-72 overflow-auto rounded-2xl border border-slate-200 bg-white shadow-2xl"
+                    >
+                      <div className="border-b border-slate-100 bg-slate-50/60 px-4 py-2 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                        Switch workspace
+                      </div>
+                      {tenants.map((t) => (
+                        <button
+                          key={t.tenantId}
+                          role="option"
+                          aria-selected={t.tenantId === activeTenantId}
+                          onClick={() => switchTenant(t.tenantId)}
+                          className={`flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-sm hover:bg-slate-50 ${
+                            t.tenantId === activeTenantId ? "bg-violet-50/60" : ""
+                          }`}
+                        >
+                          <span className="min-w-0">
+                            <span className="block truncate font-semibold text-slate-900">
+                              {t.tenantName}
+                            </span>
+                            <span className="block truncate text-xs text-slate-500">
+                              {t.orgPersonal ? "Personal" : t.orgName}
+                            </span>
+                          </span>
+                          {t.tenantId === activeTenantId && (
+                            <i className="fa-solid fa-check text-xs text-violet-600" />
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
             {NAV.map((n) => {
               const active = pathname === n.href || pathname.startsWith(n.href + "/");
               return (
