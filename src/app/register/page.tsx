@@ -77,12 +77,16 @@ export default function RegisterPage() {
             <input
               type="password"
               required
-              minLength={8}
+              minLength={12}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="mt-1 input-base"
-              placeholder="At least 8 characters"
+              placeholder="At least 12 characters"
             />
+            <span className="mt-1 block text-[11px] text-slate-500">
+              Use upper and lower case, plus a number or symbol. The server
+              decides; this is only a hint.
+            </span>
           </label>
           <button
             type="submit"

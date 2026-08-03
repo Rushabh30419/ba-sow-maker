@@ -74,6 +74,13 @@ npm run db:push
 npm run dev                     # http://localhost:3000
 ```
 
+## Authentication
+
+Email and password, signed JWT in an httpOnly cookie, with versioned revocation
+so a password change or "sign out everywhere" evicts every device. Passwords
+must be at least 12 characters. See
+[docs/authentication.md](docs/authentication.md).
+
 ## Multi-tenancy
 
 Data lives under `Organization > Tenant > Project`. Access is decided by tenant

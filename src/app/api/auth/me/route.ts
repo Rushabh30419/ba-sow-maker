@@ -1,18 +1,37 @@
-import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { route } from "@/lib/api";
+import { getUserTenants, resolveTenantScope } from "@/lib/tenancy";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  const user = await getCurrentUser();
-  if (!user) {
-    return NextResponse.json({ user: null });
-  }
-  const fullUser = await import("@/lib/prisma").then((m) =>
-    m.prisma.user.findUnique({
-      where: { id: (user as Record<string, unknown>).sub as string },
-      select: { id: true, email: true, name: true, role: true },
-    })
+/**
+ * The current user, every workspace they can reach, and which one is active.
+ * The client uses this to render the account menu and the workspace switcher.
+ */
+export const GET = route({}, async ({ userId, session }) => {
+  const [user, tenants] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true, name: true, role: true, lastLoginAt: true },
+    }),
+    getUserTenants(userId),
+  ]);
+
+  // The cookie's tenant claim is only a hint: it is honoured when the user is
+  // still a member, and quietly falls back to their first workspace when their
+  // access has since been revoked.
+  const active = await resolveTenantScope(userId, session.tid).catch(() =>
+    resolveTenantScope(userId)
   );
-  return NextResponse.json({ user: fullUser });
-}
+
+  return {
+    user,
+    tenants,
+    activeTenant: {
+      tenantId: active.tenantId,
+      orgId: active.orgId,
+      orgRole: active.orgRole,
+      tenantRole: active.tenantRole,
+    },
+  };
+});

@@ -3,12 +3,23 @@ import { jwtVerify } from "jose";
 import { SESSION_COOKIE } from "@/lib/auth-constants";
 
 // Routes that do NOT require a session.
+//
+// Listed individually rather than by an /api/auth/ prefix: most endpoints under
+// that path (me, tenant, password, sessions) are session-only, and a blanket
+// prefix would wave them through here. They would still be rejected by the
+// route handler itself, but defence belongs at both layers.
 const PUBLIC_PATHS = ["/login", "/register"];
-const PUBLIC_API_PREFIXES = ["/api/auth/", "/api/admin/seed"];
+const PUBLIC_APIS = [
+  "/api/auth/login",
+  "/api/auth/register",
+  "/api/auth/logout", // must clear the cookie even when the session is invalid
+  "/api/admin/seed",
+  "/api/health",
+];
 
 function isPublic(pathname: string): boolean {
   if (PUBLIC_PATHS.includes(pathname)) return true;
-  if (PUBLIC_API_PREFIXES.some((p) => pathname.startsWith(p))) return true;
+  if (PUBLIC_APIS.includes(pathname)) return true;
   return false;
 }
 

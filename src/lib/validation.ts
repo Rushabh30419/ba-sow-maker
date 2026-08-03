@@ -1,14 +1,73 @@
 import { z } from "zod";
 
-export const registerSchema = z.object({
-  email: z.string().email("Enter a valid email address."),
-  password: z.string().min(8, "Password must be at least 8 characters."),
-  name: z.string().trim().max(200).optional(),
-});
+// ─────────────────────────────────────────────────────────────────────────────
+//  Passwords
+//
+//  Applied to new and changed passwords only. Existing accounts are never
+//  re-validated at login, so raising the policy cannot lock anyone out.
+// ─────────────────────────────────────────────────────────────────────────────
+
+// The handful of passwords that dominate every credential-stuffing list. A
+// full breach corpus belongs behind an API, not in the bundle; this catches the
+// worst offenders at zero cost.
+const COMMON_PASSWORDS = new Set([
+  "password",
+  "password1",
+  "password123",
+  "passw0rd",
+  "12345678",
+  "123456789",
+  "1234567890",
+  "qwertyuiop",
+  "qwerty123",
+  "letmein123",
+  "welcome123",
+  "admin12345",
+  "iloveyou123",
+  "administrator",
+  "changeme123",
+]);
+
+export const passwordSchema = z
+  .string()
+  .min(12, "Password must be at least 12 characters.")
+  .max(200, "Password must be at most 200 characters.")
+  .refine((p) => /[a-z]/.test(p) && /[A-Z]/.test(p), {
+    message: "Password must contain both upper and lower case letters.",
+  })
+  .refine((p) => /[0-9]/.test(p) || /[^A-Za-z0-9]/.test(p), {
+    message: "Password must contain a number or a symbol.",
+  })
+  .refine((p) => !COMMON_PASSWORDS.has(p.toLowerCase()), {
+    message: "That password is too common. Choose something less guessable.",
+  });
+
+export const registerSchema = z
+  .object({
+    email: z.string().email("Enter a valid email address."),
+    password: passwordSchema,
+    name: z.string().trim().max(200).optional(),
+  })
+  .refine(
+    (v) => {
+      const local = v.email.split("@")[0]?.toLowerCase() ?? "";
+      return local.length < 4 || !v.password.toLowerCase().includes(local);
+    },
+    { message: "Password must not contain your email address.", path: ["password"] }
+  );
 
 export const loginSchema = z.object({
   email: z.string().email(),
   password: z.string().min(1),
+});
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, "Your current password is required."),
+  newPassword: passwordSchema,
+});
+
+export const switchTenantSchema = z.object({
+  tenantId: z.string().uuid("Select a valid workspace."),
 });
 
 export const createProjectSchema = z.object({

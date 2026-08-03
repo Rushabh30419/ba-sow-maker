@@ -299,3 +299,18 @@ TASK_COMPLETED
 ## Next Step: Module 3 Authentication — session carries active tenant, tenant switching, org-aware middleware.
 
 TASK_COMPLETED
+
+## Task: Enterprise v2 — Module 3 Authentication
+## Action:
+- Migration 20260803140000_session_revocation: users.token_version (default 0) + last_login_at. Deployed to live DB.
+- auth.ts rewritten: JWT now carries tid/oid (active tenant, treated as a HINT and re-verified against membership every request) and tv (token version). getSession checks revocation via a 30s-cached tokenVersion read. bumpTokenVersion() invalidates every session at once. issueSession() helper. bcrypt cost 10 -> 12.
+- New audit.ts (append-only AuditLog writer, typed AuditAction union, never throws — failure is logged and swallowed).
+- Routes rewritten onto the route()/publicRoute() factory: login (10/min/IP, decoy-hash timing defence, audits success and failure), register (5/5min, creates personal org), logout (public so an invalid session still clears its cookie), me (now returns user + all reachable tenants + activeTenant). New: POST /api/auth/tenant (switch workspace), PUT /api/auth/password (requires current password, evicts other devices), DELETE /api/auth/sessions (sign out everywhere).
+- Password policy: min 12, upper+lower, number or symbol, common-password blocklist, must not contain the email local part. Applied to new/changed passwords only so no existing account is locked out. Register page hint updated 8 -> 12.
+- Middleware: public API list narrowed from the /api/auth/ prefix to individual paths (the prefix was waving me/tenant/password/sessions through), + /api/health.
+- Fixed a live bug: /api/auth/me read `.sub` off a Prisma user row (which has `.id`), so it called findUnique({id: undefined}) and threw for every logged-in user. Navbar was swallowing the error.
+## Result: tsc clean, next build compiled, vitest 146/146 (41 new). Updated one pre-existing validation test that asserted the old 8-char policy.
+## Decision: Tenant claims in the JWT are a hint only — membership is re-checked per request, so revoking workspace access is immediate rather than waiting on cookie expiry. Revocation is versioned (no session table); the 30s cache is a deliberate ceiling marked with a ponytail: comment.
+## Next Step: Module 4 Organizations — org CRUD, member management, invitations.
+
+TASK_COMPLETED

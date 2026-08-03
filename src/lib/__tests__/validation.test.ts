@@ -8,11 +8,11 @@ import {
 
 describe("registerSchema", () => {
   it("accepts valid input", () => {
-    const r = registerSchema.safeParse({ email: "a@b.com", password: "longenough", name: "Sam" });
+    const r = registerSchema.safeParse({ email: "a@b.com", password: "Long-Enough-9", name: "Sam" });
     expect(r.success).toBe(true);
   });
   it("rejects bad email", () => {
-    const r = registerSchema.safeParse({ email: "nope", password: "longenough" });
+    const r = registerSchema.safeParse({ email: "nope", password: "Long-Enough-9" });
     expect(r.success).toBe(false);
   });
   it("rejects short password", () => {

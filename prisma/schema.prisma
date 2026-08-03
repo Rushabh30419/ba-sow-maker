@@ -185,6 +185,11 @@ model User {
   /// Platform-level role, independent of any organization: "user" | "admin".
   /// Only staff operating the deployment itself should be "admin".
   role         String   @default("user")
+  /// Bumped to invalidate every issued session for this user at once, e.g. on
+  /// a password change or a "sign out everywhere". Sessions carry the value
+  /// they were signed with and are rejected once it no longer matches.
+  tokenVersion Int      @default(0) @map("token_version")
+  lastLoginAt  DateTime? @map("last_login_at")
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
