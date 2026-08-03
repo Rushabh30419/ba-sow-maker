@@ -152,6 +152,32 @@ export const changeTenantMemberRoleSchema = z.object({
   role: tenantRoleSchema,
 });
 
+// ─────────────────────────────────────────────────────────────────────────────
+//  Users
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const updateProfileSchema = z
+  .object({
+    name: z.string().trim().max(200).nullable().optional(),
+    email: z.string().trim().toLowerCase().email("Enter a valid email address.").optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, { message: "Nothing to update." });
+
+export const adminUpdateUserSchema = z
+  .object({
+    role: z.enum(["user", "admin"]).optional(),
+    status: z.enum(["ACTIVE", "SUSPENDED", "ARCHIVED"]).optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, { message: "Nothing to update." });
+
+export const listUsersQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).optional(),
+  perPage: z.coerce.number().int().min(1).max(100).optional(),
+  search: z.string().max(200).optional(),
+  status: z.enum(["ACTIVE", "SUSPENDED", "ARCHIVED"]).optional(),
+  role: z.enum(["user", "admin"]).optional(),
+});
+
 export const createProjectSchema = z.object({
   name: z.string().trim().min(1, "Name is required.").max(500),
   /// Target workspace. Omitted means the caller's first tenant, which is what

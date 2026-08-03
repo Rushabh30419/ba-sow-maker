@@ -155,7 +155,7 @@ describe("cookie handling", () => {
 
 describe("getSession and revocation", () => {
   async function login(tokenVersion: number) {
-    db.user.findUnique.mockResolvedValue({ tokenVersion });
+    db.user.findUnique.mockResolvedValue({ tokenVersion, status: "ACTIVE" });
     const token = await signSession({
       sub: "user-1",
       email: "ba@example.com",
@@ -176,9 +176,36 @@ describe("getSession and revocation", () => {
   it("rejects a session issued before the token version was bumped", async () => {
     await login(2);
     clearMemoryCache();
-    db.user.findUnique.mockResolvedValue({ tokenVersion: 3 });
+    db.user.findUnique.mockResolvedValue({ tokenVersion: 3, status: "ACTIVE" });
 
     expect(await getSession()).toBeNull();
+  });
+
+  it("rejects a session held by a suspended account", async () => {
+    await login(0);
+    clearMemoryCache();
+    db.user.findUnique.mockResolvedValue({ tokenVersion: 0, status: "SUSPENDED" });
+
+    // The token is still valid and unrevoked; the account is not.
+    expect(await getSession()).toBeNull();
+  });
+
+  it("rejects a session held by an archived account", async () => {
+    await login(0);
+    clearMemoryCache();
+    db.user.findUnique.mockResolvedValue({ tokenVersion: 0, status: "ARCHIVED" });
+
+    expect(await getSession()).toBeNull();
+  });
+
+  it("checks status on the same read as the token version", async () => {
+    await login(0);
+    await getSession();
+
+    expect(db.user.findUnique.mock.calls[0][0].select).toEqual({
+      tokenVersion: true,
+      status: true,
+    });
   });
 
   it("rejects a session for a user that no longer exists", async () => {
@@ -190,7 +217,7 @@ describe("getSession and revocation", () => {
   });
 
   it("treats a legacy token with no version as version 0", async () => {
-    db.user.findUnique.mockResolvedValue({ tokenVersion: 0 });
+    db.user.findUnique.mockResolvedValue({ tokenVersion: 0, status: "ACTIVE" });
     // A token predating the tv claim entirely.
     const { SignJWT } = await import("jose");
     const legacy = await new SignJWT({ email: "ba@example.com" })
@@ -213,7 +240,7 @@ describe("getSession and revocation", () => {
     db.user.update.mockResolvedValue({ tokenVersion: 1 });
     await bumpTokenVersion("user-1");
 
-    db.user.findUnique.mockResolvedValue({ tokenVersion: 1 });
+    db.user.findUnique.mockResolvedValue({ tokenVersion: 1, status: "ACTIVE" });
     // The old cookie is now stale, and the cache was cleared by the bump.
     expect(await getSession()).toBeNull();
     expect(db.user.findUnique).toHaveBeenCalledTimes(2);

@@ -40,8 +40,13 @@ export type AuditAction =
   | "project.deleted"
   | "document.uploaded"
   | "document.deleted"
+  // Users
+  | "user.profile_updated"
+  | "user.email_changed"
   // Administration
   | "admin.user_role_changed"
+  | "admin.user_status_changed"
+  | "admin.user_deleted"
   | "admin.settings_changed"
   | "admin.prompt_changed"
   | "admin.pricing_changed";

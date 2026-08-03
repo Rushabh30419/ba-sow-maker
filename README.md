@@ -81,6 +81,13 @@ so a password change or "sign out everywhere" evicts every device. Passwords
 must be at least 12 characters. See
 [docs/authentication.md](docs/authentication.md).
 
+## Users
+
+Profile, password and "sign out everywhere" live on `/settings`. Platform
+administrators manage every account at `/admin/users`, including suspension.
+Platform role (`user`/`admin`) is separate from organization role and neither
+implies the other. See [docs/users.md](docs/users.md).
+
 ## Organizations
 
 Organization CRUD, member management and token-based invitations live at

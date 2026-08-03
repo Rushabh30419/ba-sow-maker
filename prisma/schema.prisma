@@ -216,20 +216,24 @@ model AuditLog {
 //  Auth
 // ─────────────────────────────────────────────────────────────────────────────
 model User {
-  id           String    @id @default(uuid())
-  email        String    @unique
+  id           String       @id @default(uuid())
+  email        String       @unique
   name         String?
-  passwordHash String    @map("password_hash")
+  passwordHash String       @map("password_hash")
   /// Platform-level role, independent of any organization: "user" | "admin".
   /// Only staff operating the deployment itself should be "admin".
-  role         String    @default("user")
+  role         String       @default("user")
+  /// Account state. A SUSPENDED or ARCHIVED account cannot hold a session:
+  /// getSession rejects it on the same read that already checks the token
+  /// version, so suspending someone costs no extra query.
+  status       EntityStatus @default(ACTIVE)
   /// Bumped to invalidate every issued session for this user at once, e.g. on
   /// a password change or a "sign out everywhere". Sessions carry the value
   /// they were signed with and are rejected once it no longer matches.
-  tokenVersion Int       @default(0) @map("token_version")
-  lastLoginAt  DateTime? @map("last_login_at")
-  createdAt    DateTime  @default(now()) @map("created_at")
-  updatedAt    DateTime  @updatedAt @map("updated_at")
+  tokenVersion Int          @default(0) @map("token_version")
+  lastLoginAt  DateTime?    @map("last_login_at")
+  createdAt    DateTime     @default(now()) @map("created_at")
+  updatedAt    DateTime     @updatedAt @map("updated_at")
 
   projects          Project[]
   settings          UserSetting[]
@@ -241,6 +245,7 @@ model User {
   tenantMemberships TenantMembership[]
   auditLogs         AuditLog[]
 
+  @@index([status])
   @@map("users")
 }
 

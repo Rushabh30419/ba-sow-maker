@@ -341,3 +341,19 @@ TASK_COMPLETED
 ## Next Step: Module 6 Users — profile management, admin user CRUD, platform-role administration.
 
 TASK_COMPLETED
+
+## Task: Enterprise v2 — Module 6 Users
+## Action:
+- Migration 20260803180000_user_status: users.status (EntityStatus, default ACTIVE) + index. Deployed to live DB.
+- auth.ts: currentTokenVersion -> sessionFacts, now selecting {tokenVersion, status} in ONE query. getSession rejects a session whose account isn't ACTIVE, so suspension costs no extra read. Added invalidateSessionFacts().
+- New src/lib/users.ts: getProfile, updateProfile, listUsers, getUserDetail, changePlatformRole, changeUserStatus, deleteUser.
+- Guards: admin can't demote/suspend/delete themselves; last admin protected from demote/suspend/delete; account that is sole OWNER of a SHARED org can't be deleted (cascade would orphan that org and take other members' data); deleting a user also deletes orgs where they were the only member; listUsers caps perPage at 100 and never selects passwordHash/tokenVersion.
+- Email change bumps token version (address is an account identifier) and the route re-issues a cookie for the calling device so the editor isn't signed out by their own edit. Case-only change is a no-op.
+- Suspension bumps token version to kill live sessions immediately; reactivation only clears the cache.
+- BREAKING: removed PATCH /api/admin/users (collection endpoint taking userId in the body). Role/status now on PATCH /api/admin/users/[id] where the target is in the path and can't be confused with the caller. Admin users page rewritten to match, and it now surfaces server refusals instead of swallowing them.
+- New /api/users/me + ProfileCard component mounted on /settings (name, email, password, sign out everywhere). Admin users table gained status column, suspend/reactivate and delete.
+## Result: tsc clean, next build compiled, vitest 246/246 (30 new + 3 added to auth.test.ts for the status rejections).
+## Decision: Platform role and OrgRole stay strictly unrelated — a platform admin is not an owner of anyone's org, and an org owner has no platform powers. Mixing them would let any customer's owner reach every other customer's data.
+## Next Step: Module 7 Roles — formalise the role definitions, capability matrix and a single authorisation surface both ladders resolve through.
+
+TASK_COMPLETED

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { SpinnerInline, PageLoader } from "@/components/LoadingSpinner";
+import ProfileCard from "@/components/ProfileCard";
 
 type Settings = {
   ai_instructions: string;
@@ -120,6 +121,9 @@ export default function SettingsPage() {
               </div>
             </div>
           </div>
+
+          {/* ── Your account ─────────────────────────────────────── */}
+          <ProfileCard />
 
           {/* ── Branding ─────────────────────────────────────────── */}
           <section className="card overflow-hidden">

@@ -110,23 +110,31 @@ function tokenVersionKey(userId: string): string {
 }
 
 /**
- * Current token version for a user, cached briefly.
+ * Session-validity facts for a user, cached briefly. Account status rides along
+ * on the same read, so suspending someone costs no extra query.
  *
- * ponytail: a 30s cache means a revoked session can survive up to 30 seconds.
- * That is the deliberate trade for not doing an uncached read on every single
- * authenticated request. bumpTokenVersion clears the entry, so a revocation
- * issued by this process takes effect immediately; the window only applies to
- * other instances. Shorten the TTL, or drop the cache entirely, if a
- * hard-immediate guarantee is ever required.
+ * ponytail: a 30s cache means a revoked or suspended session can survive up to
+ * 30 seconds. That is the deliberate trade for not doing an uncached read on
+ * every single authenticated request. Both bumpTokenVersion and a status change
+ * clear the entry, so a change made by this process takes effect immediately;
+ * the window only applies to other instances. Shorten the TTL, or drop the
+ * cache entirely, if a hard-immediate guarantee is ever required.
  */
-async function currentTokenVersion(userId: string): Promise<number | null> {
+async function sessionFacts(
+  userId: string
+): Promise<{ tokenVersion: number; active: boolean } | null> {
   return cached(tokenVersionKey(userId), TOKEN_VERSION_TTL_SECONDS, async () => {
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { tokenVersion: true },
+      select: { tokenVersion: true, status: true },
     });
-    return user ? user.tokenVersion : null;
+    return user ? { tokenVersion: user.tokenVersion, active: user.status === "ACTIVE" } : null;
   });
+}
+
+/** Drop the cached session facts for a user. Call after a status change. */
+export async function invalidateSessionFacts(userId: string): Promise<void> {
+  await cacheDel(tokenVersionKey(userId));
 }
 
 /**
@@ -160,9 +168,10 @@ export async function getSession(): Promise<SessionPayload | null> {
   const session = await verifySession(token);
   if (!session) return null;
 
-  const version = await currentTokenVersion(session.sub);
-  if (version === null) return null; // user deleted
-  if ((session.tv ?? 0) !== version) return null; // revoked
+  const facts = await sessionFacts(session.sub);
+  if (facts === null) return null; // user deleted
+  if (!facts.active) return null; // suspended or archived
+  if ((session.tv ?? 0) !== facts.tokenVersion) return null; // revoked
 
   return session;
 }

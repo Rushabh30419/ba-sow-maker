@@ -4,8 +4,14 @@ import { useEffect, useState } from "react";
 import { PageLoader } from "@/components/LoadingSpinner";
 
 interface User {
-  id: string; email: string; name: string | null; role: string; createdAt: string;
-  _count: { projects: number; generationUsage: number };
+  id: string;
+  email: string;
+  name: string | null;
+  role: string;
+  status: "ACTIVE" | "SUSPENDED" | "ARCHIVED";
+  createdAt: string;
+  lastLoginAt: string | null;
+  _count: { projects: number; generationUsage: number; orgMemberships: number };
 }
 
 const NAV_LINKS = [
@@ -44,26 +50,59 @@ export default function AdminUsersPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [flash, setFlash] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   async function load() {
     const params = search ? `?search=${encodeURIComponent(search)}` : "";
     const res = await fetch(`/api/admin/users${params}`);
-    if (res.ok) { const d = await res.json(); setUsers(d.data || []); }
+    if (res.ok) {
+      const d = await res.json();
+      setUsers(d.users || []);
+    }
     setLoading(false);
   }
 
   useEffect(() => { load(); }, []);
 
-  async function toggleRole(user: User) {
-    const newRole = user.role === "admin" ? "user" : "admin";
-    await fetch("/api/admin/users", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ userId: user.id, role: newRole }),
-    });
-    setFlash(`${user.email} → ${newRole}`);
-    setTimeout(() => setFlash(""), 2000);
-    load();
+  /** Apply a change and surface the server's refusal rather than swallowing it. */
+  async function patch(user: User, body: Record<string, string>, message: string) {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch(`/api/admin/users/${user.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "That change was refused.");
+      setFlash(message);
+      setTimeout(() => setFlash(""), 2500);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "That change was refused.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove(user: User) {
+    if (!confirm(`Delete ${user.email} and all of their data? This cannot be undone.`)) return;
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch(`/api/admin/users/${user.id}`, { method: "DELETE" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "That account could not be deleted.");
+      setFlash(`${user.email} deleted`);
+      setTimeout(() => setFlash(""), 2500);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "That account could not be deleted.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   if (loading) return <PageLoader message="Loading users..." />;
@@ -74,6 +113,11 @@ export default function AdminUsersPage() {
       <main className="flex-1 p-8 overflow-y-auto">
         <h1 className="text-2xl font-bold text-ink mb-6"><i className="fa-solid fa-users mr-2 text-violet-600"></i>Users</h1>
         {flash && <p className="mb-4 text-sm text-emerald-600 font-medium"><i className="fa-solid fa-check mr-1"></i>{flash}</p>}
+        {error && (
+          <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
+            <i className="fa-solid fa-circle-exclamation mr-1"></i>{error}
+          </p>
+        )}
 
         <div className="mb-4 flex gap-3">
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by email or name..."
@@ -88,6 +132,7 @@ export default function AdminUsersPage() {
                 <th className="text-left px-4 py-3 font-semibold text-slate-600">Email</th>
                 <th className="text-left px-4 py-3 font-semibold text-slate-600">Name</th>
                 <th className="text-left px-4 py-3 font-semibold text-slate-600">Role</th>
+                <th className="text-left px-4 py-3 font-semibold text-slate-600">Status</th>
                 <th className="text-left px-4 py-3 font-semibold text-slate-600">Projects</th>
                 <th className="text-left px-4 py-3 font-semibold text-slate-600">Generations</th>
                 <th className="text-left px-4 py-3 font-semibold text-slate-600">Joined</th>
@@ -104,13 +149,56 @@ export default function AdminUsersPage() {
                       {u.role}
                     </span>
                   </td>
+                  <td className="px-4 py-3">
+                    <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
+                      u.status === "ACTIVE"
+                        ? "bg-emerald-100 text-emerald-700"
+                        : u.status === "SUSPENDED"
+                          ? "bg-amber-100 text-amber-700"
+                          : "bg-slate-100 text-slate-600"
+                    }`}>
+                      {u.status.toLowerCase()}
+                    </span>
+                  </td>
                   <td className="px-4 py-3 text-slate-600">{u._count.projects}</td>
                   <td className="px-4 py-3 text-slate-600">{u._count.generationUsage}</td>
                   <td className="px-4 py-3 text-xs text-slate-400">{new Date(u.createdAt).toLocaleDateString()}</td>
                   <td className="px-4 py-3">
-                    <button onClick={() => toggleRole(u)} className="text-xs text-violet-600 hover:underline">
-                      {u.role === "admin" ? "Demote" : "Promote"}
-                    </button>
+                    <div className="flex items-center justify-end gap-3">
+                      <button
+                        disabled={busy}
+                        onClick={() =>
+                          patch(
+                            u,
+                            { role: u.role === "admin" ? "user" : "admin" },
+                            `${u.email} is now ${u.role === "admin" ? "user" : "admin"}`
+                          )
+                        }
+                        className="text-xs text-violet-600 hover:underline disabled:opacity-50"
+                      >
+                        {u.role === "admin" ? "Demote" : "Promote"}
+                      </button>
+                      <button
+                        disabled={busy}
+                        onClick={() =>
+                          patch(
+                            u,
+                            { status: u.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE" },
+                            `${u.email} ${u.status === "ACTIVE" ? "suspended" : "reactivated"}`
+                          )
+                        }
+                        className="text-xs text-amber-600 hover:underline disabled:opacity-50"
+                      >
+                        {u.status === "ACTIVE" ? "Suspend" : "Reactivate"}
+                      </button>
+                      <button
+                        disabled={busy}
+                        onClick={() => remove(u)}
+                        className="text-xs text-red-600 hover:underline disabled:opacity-50"
+                      >
+                        Delete
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
