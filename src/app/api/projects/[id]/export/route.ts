@@ -4,6 +4,8 @@ import { markdownToDocx, decodeDataUrl, type DocxBrand } from "@/lib/docx";
 import { markdownToPdf, type PdfBrand } from "@/lib/pdf";
 import { requireUserId } from "@/lib/auth";
 import { getUserSettings } from "@/lib/settings";
+import { requireProjectAccess } from "@/lib/project-access";
+import { withApiErrors } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +26,7 @@ async function getDocTypes(): Promise<{ key: string; label: string; sortOrder: n
   }
 }
 
-export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
+async function handleGET(req: NextRequest, { params }: { params: { id: string } }) {
   let userId: string;
   try {
     userId = await requireUserId();
@@ -34,8 +36,10 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   const step = req.nextUrl.searchParams.get("step") || "all";
   const format = req.nextUrl.searchParams.get("format") || "docx";
 
-  const project = await prisma.project.findFirst({
-    where: { id: params.id, userId },
+  await requireProjectAccess(userId, params.id, "export.run");
+
+  const project = await prisma.project.findUnique({
+    where: { id: params.id },
     include: { steps: true },
   });
   if (!project) return new Response("not found", { status: 404 });
@@ -146,3 +150,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     },
   });
 }
+
+// Wrapped so a thrown AppError from an authorisation guard becomes its
+// proper status rather than an unhandled 500.
+export const GET = withApiErrors(handleGET);

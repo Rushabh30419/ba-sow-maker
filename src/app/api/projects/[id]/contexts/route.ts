@@ -3,6 +3,8 @@ import { prisma, serialize } from "@/lib/prisma";
 import { requireUserId } from "@/lib/auth";
 import { createContextSchema, validateBody } from "@/lib/validation";
 import { scopeOfProject } from "@/lib/tenancy";
+import { requireProjectAccess } from "@/lib/project-access";
+import { withApiErrors } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
@@ -10,20 +12,15 @@ interface Ctx {
   params: { id: string };
 }
 
-async function ownProject(projectId: string, userId: string) {
-  return prisma.project.findFirst({ where: { id: projectId, userId } });
-}
-
 // List a project's chat contexts (user-named buckets).
-export async function GET(_req: NextRequest, { params }: Ctx) {
+async function handleGET(_req: NextRequest, { params }: Ctx) {
   let userId: string;
   try {
     userId = await requireUserId();
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (!(await ownProject(params.id, userId)))
-    return NextResponse.json({ error: "not found" }, { status: 404 });
+  await requireProjectAccess(userId, params.id, "project.read");
 
   const contexts = await prisma.chatContext.findMany({
     where: { projectId: params.id },
@@ -39,15 +36,14 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
 }
 
 // Create a new named context.
-export async function POST(req: NextRequest, { params }: Ctx) {
+async function handlePOST(req: NextRequest, { params }: Ctx) {
   let userId: string;
   try {
     userId = await requireUserId();
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (!(await ownProject(params.id, userId)))
-    return NextResponse.json({ error: "not found" }, { status: 404 });
+  await requireProjectAccess(userId, params.id, "chat.use");
 
   const raw = await req.json().catch(() => ({}));
   let body;
@@ -72,3 +68,8 @@ export async function POST(req: NextRequest, { params }: Ctx) {
   });
   return NextResponse.json({ context: serialize(context) }, { status: 201 });
 }
+
+// Wrapped so a thrown AppError from an authorisation guard becomes its
+// proper status rather than an unhandled 500.
+export const GET = withApiErrors(handleGET);
+export const POST = withApiErrors(handlePOST);

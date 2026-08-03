@@ -189,6 +189,45 @@ export function route<P extends RouteParams = RouteParams, B = undefined>(
   };
 }
 
+/**
+ * Map thrown AppErrors to responses for a hand-written route handler.
+ *
+ * The `route()` factory above is the preferred shape, but the project-scoped
+ * routes predate it and carry a lot of bespoke logic (streaming, multipart
+ * uploads, file downloads). This wrapper gives them the same error contract
+ * without a rewrite: without it, a thrown NotFoundError from an authorisation
+ * guard would surface as an unhandled 500.
+ */
+export function withApiErrors<A extends unknown[]>(
+  handler: (...args: A) => Promise<Response>
+): (...args: A) => Promise<Response> {
+  return async (...args: A) => {
+    try {
+      return await handler(...args);
+    } catch (e) {
+      const err = toAppError(e);
+      const requestId = randomUUID();
+      if (err.status >= 500) {
+        logger.error("request failed", {
+          requestId,
+          status: err.status,
+          code: err.code,
+          error: err.message,
+          stack: err.stack,
+        });
+      } else {
+        logger.warn("request rejected", {
+          requestId,
+          status: err.status,
+          code: err.code,
+          error: err.message,
+        });
+      }
+      return errorResponse(err, requestId);
+    }
+  };
+}
+
 /** Convenience wrapper for routes that need no session (login, register, health). */
 export function publicRoute<P extends RouteParams = RouteParams, B = undefined>(
   options: Omit<RouteOptions<B>, "auth" | "admin">,

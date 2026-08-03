@@ -4,6 +4,8 @@ import { requireUserId } from "@/lib/auth";
 import { extractText } from "@/lib/extract";
 import { indexDocument } from "@/lib/rag";
 import { scopeOfProject } from "@/lib/tenancy";
+import { requireProjectAccess } from "@/lib/project-access";
+import { withApiErrors } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -14,20 +16,15 @@ interface Ctx {
 
 const MAX_BYTES = 15 * 1024 * 1024; // 15 MB
 
-async function ownProject(projectId: string, userId: string) {
-  return prisma.project.findFirst({ where: { id: projectId, userId } });
-}
-
 // List documents for a project (optionally filtered by context).
-export async function GET(req: NextRequest, { params }: Ctx) {
+async function handleGET(req: NextRequest, { params }: Ctx) {
   let userId: string;
   try {
     userId = await requireUserId();
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (!(await ownProject(params.id, userId)))
-    return NextResponse.json({ error: "not found" }, { status: 404 });
+  await requireProjectAccess(userId, params.id, "document.read");
 
   const contextId = req.nextUrl.searchParams.get("contextId");
   const docs = await prisma.document.findMany({
@@ -50,15 +47,14 @@ export async function GET(req: NextRequest, { params }: Ctx) {
 }
 
 // Upload a document: extract text, store it, embed + index for RAG.
-export async function POST(req: NextRequest, { params }: Ctx) {
+async function handlePOST(req: NextRequest, { params }: Ctx) {
   let userId: string;
   try {
     userId = await requireUserId();
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (!(await ownProject(params.id, userId)))
-    return NextResponse.json({ error: "not found" }, { status: 404 });
+  await requireProjectAccess(userId, params.id, "document.create");
 
   const form = await req.formData().catch(() => null);
   if (!form) return NextResponse.json({ error: "expected multipart form" }, { status: 400 });
@@ -111,3 +107,8 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     return NextResponse.json({ error: message }, { status: 422 });
   }
 }
+
+// Wrapped so a thrown AppError from an authorisation guard becomes its
+// proper status rather than an unhandled 500.
+export const GET = withApiErrors(handleGET);
+export const POST = withApiErrors(handlePOST);

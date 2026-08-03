@@ -9,6 +9,8 @@ import { stripHtml } from "@/lib/extract";
 import { recordUsage } from "@/lib/usage";
 import { runWebResearch } from "@/lib/websearch";
 import { sendMessageSchema, validateBody } from "@/lib/validation";
+import { requireProjectAccess } from "@/lib/project-access";
+import { withApiErrors } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -22,21 +24,24 @@ function asPlain(s?: string | null): string {
   return /<[a-z][\s\S]*>/i.test(s) ? stripHtml(s) : s;
 }
 
-async function loadContext(projectId: string, ctxId: string, userId: string) {
+// Access to the project is decided by requireProjectAccess before this runs;
+// the projectId filter here only keeps a context id from another project out.
+async function loadContext(projectId: string, ctxId: string) {
   return prisma.chatContext.findFirst({
-    where: { id: ctxId, projectId, userId },
+    where: { id: ctxId, projectId },
     include: { project: true },
   });
 }
 
-export async function GET(_req: NextRequest, { params }: Ctx) {
+async function handleGET(_req: NextRequest, { params }: Ctx) {
   let userId: string;
   try {
     userId = await requireUserId();
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const ctx = await loadContext(params.id, params.ctxId, userId);
+  await requireProjectAccess(userId, params.id, "chat.use");
+  const ctx = await loadContext(params.id, params.ctxId);
   if (!ctx) return NextResponse.json({ error: "not found" }, { status: 404 });
 
   const messages = await prisma.chatMessage.findMany({
@@ -46,14 +51,15 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
   return NextResponse.json({ messages: serialize(messages) });
 }
 
-export async function POST(req: NextRequest, { params }: Ctx) {
+async function handlePOST(req: NextRequest, { params }: Ctx) {
   let userId: string;
   try {
     userId = await requireUserId();
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const ctx = await loadContext(params.id, params.ctxId, userId);
+  await requireProjectAccess(userId, params.id, "chat.use");
+  const ctx = await loadContext(params.id, params.ctxId);
   if (!ctx) return NextResponse.json({ error: "not found" }, { status: 404 });
 
   const raw = await req.json().catch(() => ({}));
@@ -195,3 +201,8 @@ ${contextBlock ? `REFERENCE MATERIAL (from uploaded documents):\n"""\n${contextB
 
   return NextResponse.json({ message: serialize(saved) });
 }
+
+// Wrapped so a thrown AppError from an authorisation guard becomes its
+// proper status rather than an unhandled 500.
+export const GET = withApiErrors(handleGET);
+export const POST = withApiErrors(handlePOST);

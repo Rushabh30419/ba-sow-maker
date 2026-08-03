@@ -370,3 +370,18 @@ TASK_COMPLETED
 ## Next Step: Module 8 Permissions — enforce capabilities on the remaining routes (projects, documents, chat, generation, export) which still authorise by row ownership.
 
 TASK_COMPLETED
+
+## Task: Enterprise v2 — Module 8 Permissions
+## Action:
+- Closed the real gap left by Module 2: 14 project-scoped routes still authorised with `findFirst({where:{id, userId}})` — ownership, not membership. Wrong in BOTH directions: a workspace colleague was refused a project they're entitled to, AND role was never consulted, so a VIEWER could delete a project and run generation.
+- New src/lib/project-access.ts: requireProjectAccess(userId, projectId, capability) — loads the project, resolves its tenant, unions both role ladders via authorizeTenant, requires the capability. Returns the full row. Plus readableTenantIds() for list endpoints (covers workspace members AND org admins).
+- Rewired all 14 routes with the right capability each (project.read/update/delete, document.read/create/delete, chat.use, generation.run, export.run). Nested resources keep their projectId filter but it's now only "don't operate on another project's context/document id", not the auth check.
+- generation jobs now listed by project, not by whoever started them — a colleague must see the run generating their workspace's deliverables.
+- Added withApiErrors() to lib/api.ts and wrapped all 13 legacy route files. Without it a thrown NotFoundError from the guard would have become an unhandled 500. These routes weren't migrated onto route() because they carry SSE streaming, multipart uploads and file downloads.
+- 404 vs 403 split: can't reach the workspace -> 404 (a 403 would confirm the id exists); in the workspace but lacking the capability -> 403 (they're entitled to know the action was refused).
+## Result: tsc clean, next build compiled, vitest 292/292 (18 new).
+## Verified live against a running server with two real accounts: B reads/deletes A's project across workspaces = 404, B's list empty. After inviting B as VIEWER: read 200, list 1, generation 403, delete 403, export allowed. Test accounts + their orgs deleted afterwards; DB back to 34 projects / 1 user.
+## Decision: Wrapped the legacy routes rather than rewriting them onto route(). The rewrite would have been a far larger diff through streaming and upload code, for the same error contract.
+## Next Step: Module 9 Dashboard — workspace-scoped landing view with real metrics.
+
+TASK_COMPLETED

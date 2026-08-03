@@ -4,6 +4,8 @@ import { requireUserId } from "@/lib/auth";
 import { startFullFlowJob, isJobRunning, getRunningJobForProject } from "@/lib/job-runner";
 import { startFullFlowSchema, validateBody } from "@/lib/validation";
 import { scopeOfProject } from "@/lib/tenancy";
+import { requireProjectAccess } from "@/lib/project-access";
+import { withApiErrors } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 600;
@@ -12,22 +14,26 @@ interface Ctx {
   params: { id: string };
 }
 
-export async function GET(_req: NextRequest, { params }: Ctx) {
+async function handleGET(_req: NextRequest, { params }: Ctx) {
   let userId: string;
   try {
     userId = await requireUserId();
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  await requireProjectAccess(userId, params.id, "project.read");
+
+  // Jobs belong to the project, not to whoever started them: a colleague must
+  // see the run that is currently generating their workspace's deliverables.
   const jobs = await prisma.generationJob.findMany({
-    where: { projectId: params.id, userId },
+    where: { projectId: params.id },
     orderBy: { createdAt: "desc" },
     take: 10,
   });
   return NextResponse.json({ ok: true, data: serialize(jobs) });
 }
 
-export async function POST(req: NextRequest, { params }: Ctx) {
+async function handlePOST(req: NextRequest, { params }: Ctx) {
   let userId: string;
   try {
     userId = await requireUserId();
@@ -44,10 +50,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     return NextResponse.json({ error: msg }, { status: 400 });
   }
 
-  const project = await prisma.project.findFirst({
-    where: { id: params.id, userId },
-  });
-  if (!project) return NextResponse.json({ error: "project not found" }, { status: 404 });
+  const { project } = await requireProjectAccess(userId, params.id, "generation.run");
 
   if (isJobRunning(params.id)) {
     const running = getRunningJobForProject(params.id);
@@ -86,3 +89,8 @@ export async function POST(req: NextRequest, { params }: Ctx) {
 
   return NextResponse.json({ ok: true, data: serialize(job) }, { status: 201 });
 }
+
+// Wrapped so a thrown AppError from an authorisation guard becomes its
+// proper status rather than an unhandled 500.
+export const GET = withApiErrors(handleGET);
+export const POST = withApiErrors(handlePOST);

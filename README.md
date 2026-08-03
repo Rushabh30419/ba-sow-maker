@@ -88,6 +88,11 @@ workspace role are unioned; a workspace role never grants an organization
 capability. The role arrays the services use are derived from the matrix rather
 than written by hand. See [docs/roles.md](docs/roles.md).
 
+Enforcement on the project-scoped routes is in
+[docs/permissions.md](docs/permissions.md). Those routes used to authorise by
+row ownership; they now resolve the caller's capabilities for the project's
+workspace.
+
 ## Users
 
 Profile, password and "sign out everywhere" live on `/settings`. Platform

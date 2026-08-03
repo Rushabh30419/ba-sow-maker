@@ -8,6 +8,8 @@ import { retrieve, formatContext } from "@/lib/rag";
 import { recordUsage } from "@/lib/usage";
 import { stripHtml } from "@/lib/extract";
 import { generateSchema, validateBody } from "@/lib/validation";
+import { requireProjectAccess } from "@/lib/project-access";
+import { withApiErrors } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 600;
@@ -27,7 +29,7 @@ function stripReasoningChunk(text: string): string {
     .replace(/<(think|reasoning)>[\s\S]*/gi, "");
 }
 
-export async function POST(req: NextRequest, { params }: Ctx) {
+async function handlePOST(req: NextRequest, { params }: Ctx) {
   let userId: string;
   try {
     userId = await requireUserId();
@@ -48,12 +50,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
 
   const { stepKey, updateNote, focusNote } = body;
 
-  const project = await prisma.project.findFirst({
-    where: { id: params.id, userId },
-  });
-  if (!project) {
-    return new Response(JSON.stringify({ error: "project not found" }), { status: 404 });
-  }
+  const { project } = await requireProjectAccess(userId, params.id, "generation.run");
   if (!asPlain(project.requirements).trim()) {
     return new Response(
       JSON.stringify({ error: "Add project requirements before generating." }),
@@ -222,3 +219,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     },
   });
 }
+
+// Wrapped so a thrown AppError from an authorisation guard becomes its
+// proper status rather than an unhandled 500.
+export const POST = withApiErrors(handlePOST);

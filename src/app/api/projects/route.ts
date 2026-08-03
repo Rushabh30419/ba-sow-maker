@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma, serialize } from "@/lib/prisma";
 import { requireUserId, UnauthorizedError } from "@/lib/auth";
 import { createProjectSchema, validateBody } from "@/lib/validation";
-import { resolveTenantScope, getUserTenants } from "@/lib/tenancy";
+import { resolveTenantScope } from "@/lib/tenancy";
+import { readableTenantIds } from "@/lib/project-access";
 import {
   decodeCursor,
   encodeCursor,
@@ -44,7 +45,9 @@ export async function GET(req: NextRequest) {
 
   // Visibility is tenant membership, not row ownership. A user with only a
   // personal organization sees exactly what they saw before multi-tenancy.
-  const tenantIds = (await getUserTenants(userId)).map((t) => t.tenantId);
+  // readableTenantIds also covers organization admins, who reach every
+  // workspace in their organization without being a member of it.
+  const tenantIds = await readableTenantIds(userId);
   const requestedTenant = req.nextUrl.searchParams.get("tenantId");
   if (requestedTenant && !tenantIds.includes(requestedTenant)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });

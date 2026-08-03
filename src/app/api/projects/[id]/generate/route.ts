@@ -4,6 +4,8 @@ import { requireUserId, UnauthorizedError } from "@/lib/auth";
 import { stripHtml } from "@/lib/extract";
 import { runSingleStep } from "@/lib/job-runner";
 import { generateSchema, validateBody } from "@/lib/validation";
+import { requireProjectAccess } from "@/lib/project-access";
+import { withApiErrors } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 600;
@@ -17,7 +19,7 @@ function asPlain(s?: string | null): string {
   return /<[a-z][\s\S]*>/i.test(s) ? stripHtml(s) : s;
 }
 
-export async function POST(req: NextRequest, { params }: Ctx) {
+async function handlePOST(req: NextRequest, { params }: Ctx) {
   let userId: string;
   try {
     userId = await requireUserId();
@@ -38,12 +40,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
 
   const { stepKey, updateNote, focusNote } = body;
 
-  const project = await prisma.project.findFirst({
-    where: { id: params.id, userId },
-  });
-  if (!project) {
-    return NextResponse.json({ error: "project not found" }, { status: 404 });
-  }
+  const { project } = await requireProjectAccess(userId, params.id, "generation.run");
   if (!asPlain(project.requirements).trim()) {
     return NextResponse.json(
       { error: "Add project requirements before generating." },
@@ -86,7 +83,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
   }
 }
 
-export async function GET(req: NextRequest, { params }: Ctx) {
+async function handleGET(req: NextRequest, { params }: Ctx) {
   let userId: string;
   try {
     userId = await requireUserId();
@@ -98,8 +95,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
     return NextResponse.json({ error: "invalid stepKey" }, { status: 400 });
   }
 
-  const project = await prisma.project.findFirst({ where: { id: params.id, userId } });
-  if (!project) return NextResponse.json({ error: "project not found" }, { status: 404 });
+  await requireProjectAccess(userId, params.id, "project.read");
 
   const versions = await prisma.stepVersion.findMany({
     where: { projectId: params.id, stepKey },
@@ -107,3 +103,8 @@ export async function GET(req: NextRequest, { params }: Ctx) {
   });
   return NextResponse.json({ versions: serialize(versions) });
 }
+
+// Wrapped so a thrown AppError from an authorisation guard becomes its
+// proper status rather than an unhandled 500.
+export const GET = withApiErrors(handleGET);
+export const POST = withApiErrors(handlePOST);

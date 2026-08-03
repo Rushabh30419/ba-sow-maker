@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma, serialize } from "@/lib/prisma";
 import { requireUserId } from "@/lib/auth";
 import { updateContextSchema, validateBody } from "@/lib/validation";
+import { requireProjectAccess } from "@/lib/project-access";
+import { withApiErrors } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 
@@ -9,21 +11,25 @@ interface Ctx {
   params: { id: string; ctxId: string };
 }
 
-async function ownContext(projectId: string, ctxId: string, userId: string) {
-  return prisma.chatContext.findFirst({
-    where: { id: ctxId, projectId, userId },
-  });
+/**
+ * The context must belong to the project in the path. Access to the project
+ * itself is decided by requireProjectAccess; this only stops a context id from
+ * another project being operated on through this route.
+ */
+async function contextInProject(projectId: string, ctxId: string) {
+  return prisma.chatContext.findFirst({ where: { id: ctxId, projectId } });
 }
 
 // Rename a context.
-export async function PATCH(req: NextRequest, { params }: Ctx) {
+async function handlePATCH(req: NextRequest, { params }: Ctx) {
   let userId: string;
   try {
     userId = await requireUserId();
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (!(await ownContext(params.id, params.ctxId, userId)))
+  await requireProjectAccess(userId, params.id, "chat.use");
+  if (!(await contextInProject(params.id, params.ctxId)))
     return NextResponse.json({ error: "not found" }, { status: 404 });
 
   const raw = await req.json().catch(() => ({}));
@@ -45,16 +51,22 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
 }
 
 // Delete a context (cascades messages; detaches its documents).
-export async function DELETE(_req: NextRequest, { params }: Ctx) {
+async function handleDELETE(_req: NextRequest, { params }: Ctx) {
   let userId: string;
   try {
     userId = await requireUserId();
   } catch {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (!(await ownContext(params.id, params.ctxId, userId)))
+  await requireProjectAccess(userId, params.id, "chat.use");
+  if (!(await contextInProject(params.id, params.ctxId)))
     return NextResponse.json({ error: "not found" }, { status: 404 });
 
   await prisma.chatContext.delete({ where: { id: params.ctxId } });
   return NextResponse.json({ ok: true });
 }
+
+// Wrapped so a thrown AppError from an authorisation guard becomes its
+// proper status rather than an unhandled 500.
+export const PATCH = withApiErrors(handlePATCH);
+export const DELETE = withApiErrors(handleDELETE);
