@@ -400,3 +400,19 @@ TASK_COMPLETED
 ## Next Step: Module 10 Projects — bring the project module fully onto the service/route-factory pattern, add audit entries for project lifecycle events, and tenant-aware project listing filters.
 
 TASK_COMPLETED
+
+## Task: Enterprise v2 — Module 10 Projects
+## Action:
+- New src/lib/projects.ts service (listProjects/createProject/getProject/updateProject/deleteProject). Project routes were the oldest in the repo and still held their logic inline; both are now on the route() factory and thin.
+- Server-side search (name OR clientName, case-insensitive), status filter, tenantId filter, limit cap, keyset pagination on (updatedAt, id). Previously search + status filtering ran in the BROWSER over one loaded page, so anything past the first 25 projects was invisible to them — same class of bug as the dashboard.
+- Empty-readable-set short circuit: returns an empty page without issuing `tenantId: { in: [] }`.
+- Response gained `tenantIds` so the client can offer a workspace filter without a second request.
+- Projects page rewired: debounced (250ms) server-side search/filter + a Load more button driving the cursor; delete now surfaces server refusals.
+- Audit added for the whole lifecycle — there was none before. project.updated records FIELD NAMES ONLY: requirements can be hundreds of KB of client confidential material and must not be duplicated into a second table with different retention. project.deleted captures name + deliverable count, counted BEFORE the cascade.
+- createProject now checks project.create explicitly, so a VIEWER can't create in a workspace they can see.
+## Result: tsc clean, next build compiled, vitest 327/327 (24 new).
+## Verified live with 5 real projects: search by name and by client both correct, status filter correct, paging with limit=2 walked 3 pages / 5 projects / 0 duplicates in the right order, empty PATCH = 400, audit metadata exactly {"fields":[...]} and {"name":..., "deliverables":0}, and 0 rows in audit_logs containing the requirements text. Test account + org deleted; DB back to 1 user / 34 projects / 1 org.
+## Decision: Recorded changed field names rather than before/after values in the audit trail. A diff would be more useful for support but would copy client confidential material into a table with different access rules and retention, which is not a trade worth making by default.
+## Next Step: Module 11 Knowledge — document upload, extraction and RAG indexing brought onto the service pattern with tenant-scoped retrieval.
+
+TASK_COMPLETED

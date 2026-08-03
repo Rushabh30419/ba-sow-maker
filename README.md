@@ -81,6 +81,13 @@ so a password change or "sign out everywhere" evicts every device. Passwords
 must be at least 12 characters. See
 [docs/authentication.md](docs/authentication.md).
 
+## Projects
+
+Project listing supports server-side search (name and client), status filter,
+workspace filter and keyset pagination. Lifecycle events are audited, recording
+which fields changed rather than their values. See
+[docs/projects.md](docs/projects.md).
+
 ## Dashboard
 
 The home page shows workspace-scoped metrics from `GET /api/dashboard`: project

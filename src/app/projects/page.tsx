@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { PageLoader, SkeletonBlock } from "@/components/LoadingSpinner";
 import ErrorBoundary from "@/components/ErrorBoundary";
 
@@ -41,18 +41,61 @@ export default function ProjectsPage() {
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<StatusFilter>("all");
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
 
+  // Search and status filtering happen server-side. Filtering in the browser
+  // only ever searched the page already loaded, so anything past the first 25
+  // was invisible to it.
+  const load = useCallback(
+    async (cursor?: string) => {
+      const params = new URLSearchParams();
+      if (query.trim()) params.set("search", query.trim());
+      if (filter !== "all") params.set("status", filter);
+      if (cursor) params.set("cursor", cursor);
+
+      const res = await fetch(`/api/projects?${params}`);
+      if (!res.ok) throw new Error("Failed to load projects.");
+      const d = await res.json();
+
+      setProjects((prev) => (cursor ? [...prev, ...(d.projects || [])] : d.projects || []));
+      setNextCursor(d.nextCursor ?? null);
+    },
+    [query, filter]
+  );
+
+  // Debounced so typing does not fire a request per keystroke.
   useEffect(() => {
-    fetch("/api/projects")
-      .then((r) => r.json())
-      .then((d) => setProjects(d.projects || []))
-      .catch(() => setError("Failed to load. Is MySQL configured and reachable?"))
-      .finally(() => setLoading(false));
-  }, []);
+    const timer = setTimeout(() => {
+      setLoading(true);
+      setError("");
+      load()
+        .catch(() => setError("Failed to load projects."))
+        .finally(() => setLoading(false));
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [load]);
+
+  async function loadMore() {
+    if (!nextCursor) return;
+    setLoadingMore(true);
+    try {
+      await load(nextCursor);
+    } catch {
+      setError("Failed to load more projects.");
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   async function remove(id: string) {
     if (!confirm("Delete this project and all its deliverables?")) return;
-    await fetch(`/api/projects/${id}`, { method: "DELETE" });
+    const res = await fetch(`/api/projects/${id}`, { method: "DELETE" });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setError(d.error || "Could not delete that project.");
+      return;
+    }
     setProjects((p) => p.filter((x) => x.id !== id));
   }
 
@@ -65,18 +108,8 @@ export default function ProjectsPage() {
     return c;
   }, [projects]);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return projects.filter((p) => {
-      const status = deriveStatus(p);
-      if (filter !== "all" && status !== filter) return false;
-      if (!q) return true;
-      return (
-        p.name.toLowerCase().includes(q) ||
-        (p.clientName || "").toLowerCase().includes(q)
-      );
-    });
-  }, [projects, filter, query]);
+  // The server already applied search and status, so this is the loaded set.
+  const filtered = projects;
 
   if (loading) return <PageLoader message="Loading projects..." />;
 
@@ -213,6 +246,18 @@ export default function ProjectsPage() {
                     </a>
                   );
                 })}
+              </div>
+            )}
+
+            {nextCursor && (
+              <div className="mt-6 text-center">
+                <button
+                  onClick={loadMore}
+                  disabled={loadingMore}
+                  className="rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+                >
+                  {loadingMore ? "Loading..." : "Load more"}
+                </button>
               </div>
             )}
           </div>

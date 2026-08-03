@@ -1,78 +1,57 @@
-import { NextRequest, NextResponse } from "next/server";
-import { prisma, serialize } from "@/lib/prisma";
-import { requireUserId } from "@/lib/auth";
-import { updateProjectSchema, validateBody } from "@/lib/validation";
-import { requireProjectAccess } from "@/lib/project-access";
-import { withApiErrors } from "@/lib/api";
+import { route } from "@/lib/api";
+import { updateProjectSchema } from "@/lib/validation";
+import { deleteProject, getProject, updateProject } from "@/lib/projects";
+import { audit } from "@/lib/audit";
+import { NotFoundError } from "@/lib/errors";
+import type { z } from "zod";
 
 export const dynamic = "force-dynamic";
 
-interface Ctx {
-  params: { id: string };
-}
+type Params = { id: string };
 
-async function authed(): Promise<string | null> {
-  try {
-    return await requireUserId();
-  } catch {
-    return null;
+export const GET = route<Params>({}, async ({ userId, params }) => {
+  const project = await getProject(userId, params.id);
+  if (!project) throw new NotFoundError("Project not found.");
+  return { project };
+});
+
+export const PATCH = route<Params, z.infer<typeof updateProjectSchema>>(
+  { body: updateProjectSchema },
+  async ({ body, userId, params, req }) => {
+    const { project, changed } = await updateProject(userId, params.id, body);
+
+    await audit({
+      action: "project.updated",
+      actorId: userId,
+      orgId: project.orgId,
+      tenantId: project.tenantId,
+      targetType: "project",
+      targetId: project.id,
+      // Field names only: requirements can run to hundreds of kilobytes and may
+      // hold client confidential material.
+      metadata: { fields: changed },
+      req,
+    });
+
+    return { project };
   }
-}
+);
 
-async function handleGET(_req: NextRequest, { params }: Ctx) {
-  const userId = await authed();
-  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+export const DELETE = route<Params>({}, async ({ userId, params, req }) => {
+  const result = await deleteProject(userId, params.id);
 
-  await requireProjectAccess(userId, params.id, "project.read");
-
-  const project = await prisma.project.findUnique({
-    where: { id: params.id },
-    include: { steps: { orderBy: { createdAt: "asc" } } },
+  // Written after the delete, so the name is the only record of what was
+  // destroyed; the id alone means nothing once the row is gone.
+  await audit({
+    action: "project.deleted",
+    actorId: userId,
+    orgId: result.orgId,
+    tenantId: result.tenantId,
+    targetType: "project",
+    targetId: params.id,
+    metadata: { name: result.name, deliverables: result.stepCount },
+    req,
   });
-  if (!project) {
-    return NextResponse.json({ error: "not found" }, { status: 404 });
-  }
-  return NextResponse.json({ project: serialize(project) });
-}
 
-async function handlePATCH(req: NextRequest, { params }: Ctx) {
-  const userId = await authed();
-  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
-  await requireProjectAccess(userId, params.id, "project.update");
-
-  const raw = await req.json().catch(() => ({}));
-  let body;
-  try {
-    body = validateBody(updateProjectSchema, raw);
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : "Invalid request body";
-    return NextResponse.json({ error: msg }, { status: 400 });
-  }
-
-  const data: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(body)) {
-    if (v !== undefined) data[k] = v;
-  }
-  if (Object.keys(data).length === 0) {
-    return NextResponse.json({ error: "nothing to update" }, { status: 400 });
-  }
-  const project = await prisma.project.update({ where: { id: params.id }, data });
-  return NextResponse.json({ project: serialize(project) });
-}
-
-async function handleDELETE(_req: NextRequest, { params }: Ctx) {
-  const userId = await authed();
-  if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
-  await requireProjectAccess(userId, params.id, "project.delete");
-
-  await prisma.project.delete({ where: { id: params.id } });
-  return NextResponse.json({ ok: true });
-}
-
-// Wrapped so a thrown AppError from an authorisation guard becomes its
-// proper status rather than an unhandled 500.
-export const GET = withApiErrors(handleGET);
-export const PATCH = withApiErrors(handlePATCH);
-export const DELETE = withApiErrors(handleDELETE);
+  return { ok: true };
+});

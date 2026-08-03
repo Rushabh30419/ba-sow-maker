@@ -190,6 +190,14 @@ export const createProjectSchema = z.object({
   logoUrl: z.string().max(2000).optional(),
 });
 
+export const listProjectsSchema = z.object({
+  cursor: z.string().max(500).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  tenantId: z.string().uuid().optional(),
+  search: z.string().trim().max(200).optional(),
+  status: z.enum(["draft", "in_progress", "completed"]).optional(),
+});
+
 export const updateProjectSchema = z.object({
   name: z.string().trim().min(1).max(500).optional(),
   clientName: z.string().trim().max(500).nullable().optional(),
