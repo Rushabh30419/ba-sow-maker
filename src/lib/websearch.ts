@@ -1,4 +1,5 @@
 import { prisma } from "./prisma";
+import { scopeOfProject } from "./tenancy";
 
 export interface WebResult {
   title: string;
@@ -105,11 +106,14 @@ export async function checkDailyCap(userId: string): Promise<{
 
 export async function recordSearchUsage(userId: string, projectId: string, count: number): Promise<void> {
   if (count <= 0) return;
+  const scope = await scopeOfProject(userId, projectId);
   // Use zero tokens (searches aren't tokenized) so the row exists in usage log.
   for (let i = 0; i < count; i++) {
     try {
       await prisma.generationUsage.create({
         data: {
+          orgId: scope.orgId,
+          tenantId: scope.tenantId,
           userId,
           projectId,
           kind: "search",
@@ -168,11 +172,14 @@ export async function runWebResearch(opts: {
   });
 
   // Store as Document rows (best-effort, don't fail generation on errors).
+  const docScope = await scopeOfProject(userId, projectId);
   let stored = 0;
   for (const r of deduped) {
     try {
       await prisma.document.create({
         data: {
+          orgId: docScope.orgId,
+          tenantId: docScope.tenantId,
           projectId,
           userId,
           contextId: contextId || null,

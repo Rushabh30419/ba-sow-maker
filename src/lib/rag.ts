@@ -60,9 +60,11 @@ export async function indexDocument(
       const idx = i + j;
       const vecLiteral = toVectorLiteral(vectors[j]);
       // Parameterised insert; cast the text param to vector.
+      // tenant_id is denormalised from the document so the similarity search
+      // can filter on it without a join.
       await prisma.$executeRaw`
-        INSERT INTO document_chunks (document_id, project_id, context_id, idx, content, embedding, created_at)
-        VALUES (${doc.id}, ${doc.projectId}, ${doc.contextId}, ${idx}, ${slice[j]}, ${vecLiteral}::vector, now())
+        INSERT INTO document_chunks (tenant_id, document_id, project_id, context_id, idx, content, embedding, created_at)
+        VALUES (${doc.tenantId}, ${doc.id}, ${doc.projectId}, ${doc.contextId}, ${idx}, ${slice[j]}, ${vecLiteral}::vector, now())
       `;
       stored++;
     }

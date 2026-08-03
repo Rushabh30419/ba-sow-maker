@@ -74,6 +74,20 @@ npm run db:push
 npm run dev                     # http://localhost:3000
 ```
 
+## Multi-tenancy
+
+Data lives under `Organization > Tenant > Project`. Access is decided by tenant
+membership, never by the `user_id` on a row. See
+[docs/database.md](docs/database.md) for the model, the roles and the migration.
+
+Schema changes ship as migrations. On an existing database created with
+`db push`, baseline once and then deploy:
+
+```bash
+npm run db:baseline    # only once, on a pre-migrations database
+npm run db:deploy
+```
+
 ## Infrastructure
 
 Configuration, logging, errors, caching, rate limiting and the API route

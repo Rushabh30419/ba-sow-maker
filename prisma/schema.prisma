@@ -18,23 +18,185 @@ datasource db {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-//  Auth / multi-tenancy
+//  Multi-tenancy: Organization > Tenant > data
+//
+//  An Organization is the outer boundary: the billing entity and the unit a
+//  customer signs up as. Inside it live one or more Tenants (workspaces), which
+//  are the actual data boundary — every project, document, chat and usage row
+//  belongs to exactly one tenant. Users join an organization once and are then
+//  granted access to individual tenants within it.
+//
+//  Roles here are coarse. Fine-grained permissions layer on top of them in the
+//  permissions module; these enums decide *which* fine-grained role set applies.
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum OrgRole {
+  OWNER // full control, including deletion and billing. At least one per org.
+  ADMIN // manages tenants, members and settings. No billing, cannot delete org.
+  BILLING // billing and invoices only.
+  MEMBER // works inside the tenants they are granted.
+  GUEST // external collaborator, tenant access only, never org-wide.
+}
+
+enum TenantRole {
+  ADMIN // manages the tenant, its members and its settings.
+  MANAGER // manages projects and knowledge, cannot change tenant settings.
+  CONTRIBUTOR // creates and edits projects and documents.
+  VIEWER // read-only.
+}
+
+enum EntityStatus {
+  ACTIVE
+  SUSPENDED
+  ARCHIVED
+}
+
+enum MembershipStatus {
+  ACTIVE
+  INVITED
+  SUSPENDED
+}
+
+model Organization {
+  id        String       @id @default(uuid())
+  name      String
+  slug      String       @unique
+  /// Billing plan key. The billing module owns its meaning; "free" until then.
+  plan      String       @default("free")
+  status    EntityStatus @default(ACTIVE)
+  /// Set when an organization was created automatically for a pre-existing
+  /// user during the multi-tenancy migration. Personal orgs are never listed
+  /// in org pickers when the user belongs to a real one.
+  personal  Boolean      @default(false)
+  createdAt DateTime     @default(now()) @map("created_at")
+  updatedAt DateTime     @updatedAt @map("updated_at")
+
+  tenants         Tenant[]
+  memberships     OrganizationMembership[]
+  projects        Project[]
+  documents       Document[]
+  chatContexts    ChatContext[]
+  generationJobs  GenerationJob[]
+  generationUsage GenerationUsage[]
+  auditLogs       AuditLog[]
+
+  @@index([status])
+  @@map("organizations")
+}
+
+model Tenant {
+  id        String       @id @default(uuid())
+  orgId     String       @map("org_id")
+  name      String
+  slug      String
+  status    EntityStatus @default(ACTIVE)
+  createdAt DateTime     @default(now()) @map("created_at")
+  updatedAt DateTime     @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  memberships     TenantMembership[]
+  projects        Project[]
+  documents       Document[]
+  documentChunks  DocumentChunk[]
+  chatContexts    ChatContext[]
+  generationJobs  GenerationJob[]
+  generationUsage GenerationUsage[]
+  auditLogs       AuditLog[]
+
+  @@unique([orgId, slug], name: "orgId_slug")
+  @@index([orgId])
+  @@map("tenants")
+}
+
+model OrganizationMembership {
+  id          String           @id @default(uuid())
+  orgId       String           @map("org_id")
+  userId      String           @map("user_id")
+  role        OrgRole          @default(MEMBER)
+  status      MembershipStatus @default(ACTIVE)
+  invitedById String?          @map("invited_by")
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, userId], name: "orgId_userId")
+  @@index([userId])
+  @@index([orgId, role])
+  @@map("organization_memberships")
+}
+
+model TenantMembership {
+  id          String           @id @default(uuid())
+  tenantId    String           @map("tenant_id")
+  userId      String           @map("user_id")
+  role        TenantRole       @default(CONTRIBUTOR)
+  status      MembershipStatus @default(ACTIVE)
+  invitedById String?          @map("invited_by")
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId], name: "tenantId_userId")
+  @@index([userId])
+  @@index([tenantId, role])
+  @@map("tenant_memberships")
+}
+
+// Append-only record of privileged and state-changing actions. Never updated,
+// never deleted by application code.
+model AuditLog {
+  id         BigInt   @id @default(autoincrement())
+  orgId      String?  @map("org_id")
+  tenantId   String?  @map("tenant_id")
+  actorId    String?  @map("actor_id")
+  /// Dotted action name, e.g. "project.deleted", "member.role_changed".
+  action     String
+  targetType String?  @map("target_type")
+  targetId   String?  @map("target_id")
+  metadata   Json?
+  ip         String?
+  userAgent  String?  @map("user_agent")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  organization Organization? @relation(fields: [orgId], references: [id], onDelete: SetNull)
+  tenant       Tenant?       @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  actor        User?         @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([orgId, createdAt])
+  @@index([tenantId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([action, createdAt])
+  @@map("audit_logs")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Auth
 // ─────────────────────────────────────────────────────────────────────────────
 model User {
   id           String   @id @default(uuid())
   email        String   @unique
   name         String?
   passwordHash String   @map("password_hash")
-  role         String   @default("user") // "user" | "admin"
+  /// Platform-level role, independent of any organization: "user" | "admin".
+  /// Only staff operating the deployment itself should be "admin".
+  role         String   @default("user")
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
-  projects       Project[]
-  settings       UserSetting[]
-  documents      Document[]
-  chatContexts   ChatContext[]
-  generationJobs GenerationJob[]
-  generationUsage GenerationUsage[]
+  projects          Project[]
+  settings          UserSetting[]
+  documents         Document[]
+  chatContexts      ChatContext[]
+  generationJobs    GenerationJob[]
+  generationUsage   GenerationUsage[]
+  orgMemberships    OrganizationMembership[]
+  tenantMemberships TenantMembership[]
+  auditLogs         AuditLog[]
 
   @@map("users")
 }
@@ -60,6 +222,10 @@ model UserSetting {
 // ─────────────────────────────────────────────────────────────────────────────
 model Project {
   id           String   @id @default(uuid())
+  orgId        String   @map("org_id")
+  tenantId     String   @map("tenant_id")
+  /// The creating user. Retained as the owner for attribution; access is
+  /// decided by tenant membership, not by this column.
   userId       String   @map("user_id")
   name         String
   clientName   String?  @map("client_name")
@@ -72,14 +238,18 @@ model Project {
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
-  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  steps         ProjectStep[]
-  versions      StepVersion[]
-  documents     Document[]
-  chatContexts  ChatContext[]
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization   Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  steps          ProjectStep[]
+  versions       StepVersion[]
+  documents      Document[]
+  chatContexts   ChatContext[]
   generationJobs GenerationJob[]
 
   @@index([userId])
+  @@index([tenantId, updatedAt])
+  @@index([orgId])
   @@map("projects")
 }
 
@@ -148,21 +318,27 @@ model DocumentType {
 // ─────────────────────────────────────────────────────────────────────────────
 model GenerationJob {
   id        String   @id @default(uuid())
+  orgId     String   @map("org_id")
+  tenantId  String   @map("tenant_id")
   projectId String
   userId    String
   status    String   @default("queued") // queued | running | completed | failed | cancelled
-  steps     Json     // [{key, status, error?, usageId?, startedAt?, completedAt?}]
+  steps     Json // [{key, status, error?, usageId?, startedAt?, completedAt?}]
   provider  String
   model     String?
   focusNote String?  @map("focus_note")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project      Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([projectId])
   @@index([userId, createdAt])
+  @@index([tenantId, createdAt])
+  @@index([status, createdAt])
   @@map("generation_jobs")
 }
 
@@ -171,6 +347,8 @@ model GenerationJob {
 // ─────────────────────────────────────────────────────────────────────────────
 model Document {
   id        String   @id @default(uuid())
+  orgId     String   @map("org_id")
+  tenantId  String   @map("tenant_id")
   projectId String   @map("project_id")
   userId    String   @map("user_id")
   contextId String?  @map("context_id")
@@ -183,30 +361,39 @@ model Document {
   error     String?
   createdAt DateTime @default(now()) @map("created_at")
 
-  project Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  context ChatContext? @relation(fields: [contextId], references: [id], onDelete: SetNull)
-  chunks  DocumentChunk[]
+  project      Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  context      ChatContext?    @relation(fields: [contextId], references: [id], onDelete: SetNull)
+  organization Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  tenant       Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  chunks       DocumentChunk[]
 
   @@index([projectId])
   @@index([contextId])
+  @@index([tenantId, createdAt])
   @@map("documents")
 }
 
 model DocumentChunk {
-  id         BigInt   @id @default(autoincrement())
-  documentId String   @map("document_id")
-  projectId  String   @map("project_id")
-  contextId  String?  @map("context_id")
-  idx        Int      @default(0)
+  id         BigInt                       @id @default(autoincrement())
+  /// Denormalised from the parent document so the raw-SQL vector similarity
+  /// search can filter on tenant directly, without a join it cannot index well.
+  /// This is the isolation boundary for RAG retrieval.
+  tenantId   String                       @map("tenant_id")
+  documentId String                       @map("document_id")
+  projectId  String                       @map("project_id")
+  contextId  String?                      @map("context_id")
+  idx        Int                          @default(0)
   content    String
   embedding  Unsupported("vector(1024)")?
-  createdAt  DateTime @default(now()) @map("created_at")
+  createdAt  DateTime                     @default(now()) @map("created_at")
 
   document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([projectId])
   @@index([contextId])
+  @@index([tenantId])
   @@map("document_chunks")
 }
 
@@ -215,25 +402,30 @@ model DocumentChunk {
 // ─────────────────────────────────────────────────────────────────────────────
 model ChatContext {
   id        String   @id @default(uuid())
+  orgId     String   @map("org_id")
+  tenantId  String   @map("tenant_id")
   projectId String   @map("project_id")
   userId    String   @map("user_id")
   name      String
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  project   Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  messages  ChatMessage[]
-  documents Document[]
+  project      Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  messages     ChatMessage[]
+  documents    Document[]
 
   @@index([projectId])
+  @@index([tenantId])
   @@map("chat_contexts")
 }
 
 model ChatMessage {
   id        BigInt   @id @default(autoincrement())
   contextId String   @map("context_id")
-  role      String   // user | assistant
+  role      String // user | assistant
   content   String
   citations String?
   createdAt DateTime @default(now()) @map("created_at")
@@ -249,24 +441,30 @@ model ChatMessage {
 // ─────────────────────────────────────────────────────────────────────────────
 model GenerationUsage {
   id           BigInt   @id @default(autoincrement())
+  orgId        String   @map("org_id")
+  tenantId     String   @map("tenant_id")
   userId       String   @map("user_id")
   projectId    String?  @map("project_id")
   stepKey      String?  @map("step_key")
   jobId        String?
-  kind         String   // "step" | "chat" | "full_flow" | "embedding" | "search"
+  kind         String // "step" | "chat" | "full_flow" | "embedding" | "search"
   provider     String
   model        String
   inputTokens  Int      @default(0) @map("input_tokens")
   outputTokens Int      @default(0) @map("output_tokens")
-  costUsd      Decimal  @default(0) @db.Decimal(12, 6) @map("cost_usd")
+  costUsd      Decimal  @default(0) @map("cost_usd") @db.Decimal(12, 6)
   durationMs   Int?     @map("duration_ms")
   createdAt    DateTime @default(now()) @map("created_at")
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
   @@index([projectId])
   @@index([kind, createdAt])
+  @@index([orgId, createdAt])
+  @@index([tenantId, createdAt])
   @@map("generation_usage")
 }
 
@@ -274,8 +472,8 @@ model ModelPricing {
   id            BigInt   @id @default(autoincrement())
   provider      String
   model         String
-  inputPerMtok  Decimal  @db.Decimal(10, 4) @map("input_per_mtok")
-  outputPerMtok Decimal  @db.Decimal(10, 4) @map("output_per_mtok")
+  inputPerMtok  Decimal  @map("input_per_mtok") @db.Decimal(10, 4)
+  outputPerMtok Decimal  @map("output_per_mtok") @db.Decimal(10, 4)
   active        Boolean  @default(true)
   updatedAt     DateTime @updatedAt @map("updated_at")
 
@@ -289,7 +487,7 @@ model ModelPricing {
 model PromptVersion {
   id              BigInt   @id @default(autoincrement())
   documentTypeKey String?  @map("document_type_key")
-  field           String   // "systemPrompt" | "userTemplate" | "formatMd"
+  field           String // "systemPrompt" | "userTemplate" | "formatMd"
   previousValue   String?  @map("previous_value")
   newValue        String?  @map("new_value")
   changedById     String?  @map("changed_by")

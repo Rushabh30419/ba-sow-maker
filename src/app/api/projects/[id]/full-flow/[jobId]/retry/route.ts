@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma, serialize } from "@/lib/prisma";
 import { requireUserId } from "@/lib/auth";
 import { cancelJob, startFullFlowJob, isJobRunning } from "@/lib/job-runner";
+import { scopeOfProject } from "@/lib/tenancy";
 
 export const dynamic = "force-dynamic";
 
@@ -41,8 +42,12 @@ export async function POST(_req: NextRequest, { params }: Ctx) {
     s.status === "failed" ? { ...s, status: "queued" as const } : s
   );
 
+  const scope = await scopeOfProject(userId, params.id);
+
   const newJob = await prisma.generationJob.create({
     data: {
+      orgId: scope.orgId,
+      tenantId: scope.tenantId,
       projectId: params.id,
       userId,
       status: "queued",

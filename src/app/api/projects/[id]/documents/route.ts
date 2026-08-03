@@ -3,6 +3,7 @@ import { prisma, serialize } from "@/lib/prisma";
 import { requireUserId } from "@/lib/auth";
 import { extractText } from "@/lib/extract";
 import { indexDocument } from "@/lib/rag";
+import { scopeOfProject } from "@/lib/tenancy";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -76,8 +77,11 @@ export async function POST(req: NextRequest, { params }: Ctx) {
   const buffer = Buffer.from(await file.arrayBuffer());
 
   // Create the row first so the UI can show it as "processing".
+  const scope = await scopeOfProject(userId, params.id);
   const doc = await prisma.document.create({
     data: {
+      orgId: scope.orgId,
+      tenantId: scope.tenantId,
       projectId: params.id,
       userId,
       contextId,

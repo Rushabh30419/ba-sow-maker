@@ -137,7 +137,10 @@ services:
       - "${APP_PORT:-10000}:3000"
     volumes:
       - uploads:/app/uploads
-    command: sh -c "node node_modules/prisma/build/index.js db push --skip-generate --accept-data-loss && node server.js & sleep 5 && curl -sf http://localhost:3000/api/admin/seed || true && wait"
+    # migrate deploy, never db push: the tenancy migration carries a data
+    # backfill that db push cannot perform, and --accept-data-loss on a
+    # populated database is how you lose a column full of rows.
+    command: sh -c "node node_modules/prisma/build/index.js migrate deploy && node server.js & sleep 5 && curl -sf http://localhost:3000/api/admin/seed || true && wait"
 
 volumes:
   pgdata:

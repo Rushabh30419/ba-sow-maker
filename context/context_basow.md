@@ -282,3 +282,20 @@ TASK_COMPLETED
 ## Next Step: Module 2 Database — Organization + Tenant (2-layer) schema, membership, scoping migration across existing models.
 
 TASK_COMPLETED
+
+## Task: Enterprise v2 — Module 2 Database (Organization + Tenant)
+## Action:
+- Baselined the project onto Prisma migrations: generated `00000000000000_init` from the current schema, resolved it as applied on the live DB.
+- Schema: added Organization, Tenant, OrganizationMembership, TenantMembership, AuditLog + enums OrgRole/TenantRole/EntityStatus/MembershipStatus. Added org_id+tenant_id to projects, documents, chat_contexts, generation_jobs, generation_usage; tenant_id to document_chunks (needed for the raw-SQL vector search filter).
+- Hand-wrote `20260803120000_multi_tenancy/migration.sql`: create tables -> add columns NULLABLE -> backfill -> orphan check that RAISEs -> SET NOT NULL -> FKs + indexes. Plus `down.sql`.
+- Backfill gives every existing user their OWN personal org + "Default" tenant (NOT one shared org), so visibility after the migration is identical to before. Child rows follow their parent project, not their own user_id.
+- Verified on two clones of the live DB: happy path (34 projects, 75 usage, 5 docs, 7 contexts, 0 unscoped, 0 cross-tenant leak) and an edge-case clone seeded with a slug collision, a null name and a `+++@weird.io` email -> slugs rushabh / rushabh-11111111 / workspace, 3 isolated tenants. Rollback verified too.
+- Backed up live DB to DBbackup/ba_sow_maker_pre_tenancy_20260803_170212.dump, then applied for real. 0 rows lost.
+- New `src/lib/tenancy.ts`: resolveTenantScope / assertTenantAccess / scopeOfProject / getUserTenants (30s cached) / ensurePersonalOrganization / invalidateTenancyCache.
+- Patched every write site so the app keeps working: projects POST (+ optional tenantId), projects GET (now scoped by membership, not user_id), documents, contexts, full-flow, retry, usage.recordUsage, websearch x2, rag.ts raw chunk INSERT, register (creates personal org).
+- docker-compose entrypoint switched from `db push --accept-data-loss` to `migrate deploy`.
+## Result: tsc clean, next build compiled, vitest 105/105 (24 new tenancy tests), live DB migrated and verified.
+## Decision: Per-user personal orgs instead of one shared org — a shared org would have exposed every user's projects to every other user the instant tenant-scoped queries landed. DocumentType deliberately left global (tenant-level template overrides are YAGNI until the Document Engine module).
+## Next Step: Module 3 Authentication — session carries active tenant, tenant switching, org-aware middleware.
+
+TASK_COMPLETED

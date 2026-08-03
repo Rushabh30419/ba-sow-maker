@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma, serialize } from "@/lib/prisma";
 import { requireUserId } from "@/lib/auth";
 import { createContextSchema, validateBody } from "@/lib/validation";
+import { scopeOfProject } from "@/lib/tenancy";
 
 export const dynamic = "force-dynamic";
 
@@ -59,8 +60,15 @@ export async function POST(req: NextRequest, { params }: Ctx) {
   const name = body.name.trim();
   if (!name) return NextResponse.json({ error: "name is required" }, { status: 400 });
 
+  const scope = await scopeOfProject(userId, params.id);
   const context = await prisma.chatContext.create({
-    data: { projectId: params.id, userId, name },
+    data: {
+      orgId: scope.orgId,
+      tenantId: scope.tenantId,
+      projectId: params.id,
+      userId,
+      name,
+    },
   });
   return NextResponse.json({ context: serialize(context) }, { status: 201 });
 }

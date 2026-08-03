@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, signSession, setSessionCookie } from "@/lib/auth";
 import { registerSchema, validateBody } from "@/lib/validation";
+import { ensurePersonalOrganization } from "@/lib/tenancy";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +29,11 @@ export async function POST(req: NextRequest) {
   const user = await prisma.user.create({
     data: { email, name, passwordHash: await hashPassword(password), role },
   });
+
+  // Every user needs somewhere to work. A fresh account gets its own personal
+  // organization with a single "Default" tenant; joining a real organization
+  // happens later by invitation.
+  await ensurePersonalOrganization(user.id);
 
   const token = await signSession({ sub: user.id, email: user.email, name: user.name });
   setSessionCookie(token);

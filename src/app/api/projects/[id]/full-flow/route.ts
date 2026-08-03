@@ -3,6 +3,7 @@ import { prisma, serialize } from "@/lib/prisma";
 import { requireUserId } from "@/lib/auth";
 import { startFullFlowJob, isJobRunning, getRunningJobForProject } from "@/lib/job-runner";
 import { startFullFlowSchema, validateBody } from "@/lib/validation";
+import { scopeOfProject } from "@/lib/tenancy";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 600;
@@ -56,8 +57,12 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     );
   }
 
+  const scope = await scopeOfProject(userId, params.id);
+
   const job = await prisma.generationJob.create({
     data: {
+      orgId: scope.orgId,
+      tenantId: scope.tenantId,
       projectId: params.id,
       userId,
       status: "queued",

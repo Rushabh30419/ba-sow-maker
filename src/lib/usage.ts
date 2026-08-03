@@ -1,5 +1,6 @@
 import { prisma } from "./prisma";
 import { Decimal } from "@prisma/client/runtime/library";
+import { resolveTenantScope } from "./tenancy";
 
 export interface UsageData {
   inputTokens: number;
@@ -18,11 +19,35 @@ export interface RecordUsageOpts {
   durationMs?: number;
 }
 
+/**
+ * Tenant scope for a usage row. Prefers the project's own tenant so a usage
+ * record can never be attributed to a different tenant from the work that
+ * produced it; project-less calls (embedding, web search) fall back to the
+ * acting user's first tenant.
+ */
+async function usageScope(
+  userId: string,
+  projectId?: string
+): Promise<{ orgId: string; tenantId: string }> {
+  if (projectId) {
+    const project = await prisma.project.findUnique({
+      where: { id: projectId },
+      select: { orgId: true, tenantId: true },
+    });
+    if (project) return project;
+  }
+  const scope = await resolveTenantScope(userId);
+  return { orgId: scope.orgId, tenantId: scope.tenantId };
+}
+
 export async function recordUsage(opts: RecordUsageOpts): Promise<void> {
   const costUsd = await computeCost(opts.provider, opts.model, opts.usage);
+  const scope = await usageScope(opts.userId, opts.projectId);
 
   await prisma.generationUsage.create({
     data: {
+      orgId: scope.orgId,
+      tenantId: scope.tenantId,
       userId: opts.userId,
       projectId: opts.projectId,
       stepKey: opts.stepKey,

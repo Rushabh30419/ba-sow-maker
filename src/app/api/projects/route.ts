@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma, serialize } from "@/lib/prisma";
 import { requireUserId, UnauthorizedError } from "@/lib/auth";
 import { createProjectSchema, validateBody } from "@/lib/validation";
+import { resolveTenantScope, getUserTenants } from "@/lib/tenancy";
 import {
   decodeCursor,
   encodeCursor,
@@ -41,8 +42,19 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  // Visibility is tenant membership, not row ownership. A user with only a
+  // personal organization sees exactly what they saw before multi-tenancy.
+  const tenantIds = (await getUserTenants(userId)).map((t) => t.tenantId);
+  const requestedTenant = req.nextUrl.searchParams.get("tenantId");
+  if (requestedTenant && !tenantIds.includes(requestedTenant)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
   const projects = await prisma.project.findMany({
-    where: { userId, ...(cursorWhere || {}) },
+    where: {
+      tenantId: requestedTenant ? requestedTenant : { in: tenantIds },
+      ...(cursorWhere || {}),
+    },
     orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
     take: limit + 1,
     include: { steps: { select: { stepKey: true, version: true } } },
@@ -80,8 +92,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: msg }, { status: 400 });
   }
 
+  // Creating in a tenant the caller is not a member of is refused here.
+  const scope = await resolveTenantScope(userId, body.tenantId);
+
   const project = await prisma.project.create({
     data: {
+      orgId: scope.orgId,
+      tenantId: scope.tenantId,
       userId,
       name: body.name,
       clientName: body.clientName || null,

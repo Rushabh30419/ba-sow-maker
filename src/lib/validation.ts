@@ -13,6 +13,9 @@ export const loginSchema = z.object({
 
 export const createProjectSchema = z.object({
   name: z.string().trim().min(1, "Name is required.").max(500),
+  /// Target workspace. Omitted means the caller's first tenant, which is what
+  /// every user with only a personal organization has.
+  tenantId: z.string().uuid().optional(),
   clientName: z.string().trim().max(500).optional(),
   requirements: z.string().max(500_000).optional(),
   provider: z.string().max(100).optional(),
