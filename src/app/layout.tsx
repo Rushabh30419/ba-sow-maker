@@ -3,6 +3,7 @@ import "@fortawesome/fontawesome-free/css/all.min.css";
 import "./globals.css";
 import Navbar from "@/components/Navbar";
 import ThemeProvider from "@/components/ThemeProvider";
+import ScrollToTop from "@/components/ScrollToTop";
 
 export const metadata: Metadata = {
   title: process.env.NEXT_PUBLIC_APP_NAME || "BA SOW Maker",
@@ -23,6 +24,7 @@ export default function RootLayout({
           <Navbar />
           <div className="flex-1">{children}</div>
         </div>
+        <ScrollToTop />
       </body>
     </html>
   );

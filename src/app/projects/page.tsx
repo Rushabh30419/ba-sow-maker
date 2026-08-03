@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { PageLoader, SkeletonBlock } from "@/components/LoadingSpinner";
 import ErrorBoundary from "@/components/ErrorBoundary";
 
@@ -13,10 +13,34 @@ interface ProjectRow {
   steps: { stepKey: string }[];
 }
 
+type StatusFilter = "all" | "draft" | "in_progress" | "completed";
+
+const FILTERS: { key: StatusFilter; label: string; icon: string }[] = [
+  { key: "all",         label: "All",         icon: "fa-layer-group" },
+  { key: "draft",       label: "Draft",       icon: "fa-pen-to-square" },
+  { key: "in_progress", label: "In progress", icon: "fa-spinner" },
+  { key: "completed",   label: "Completed",   icon: "fa-circle-check" },
+];
+
+function statusBadge(s: string) {
+  if (s === "completed")   return "badge badge-emerald";
+  if (s === "in_progress") return "badge badge-cyan";
+  return "badge badge-slate";
+}
+
+function deriveStatus(p: ProjectRow): string {
+  if (p.status && p.status !== "draft") return p.status;
+  if (p.steps.length === 0) return "draft";
+  if (p.steps.length > 0 && p.status === "draft") return "in_progress";
+  return p.status;
+}
+
 export default function ProjectsPage() {
   const [projects, setProjects] = useState<ProjectRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<StatusFilter>("all");
 
   useEffect(() => {
     fetch("/api/projects")
@@ -32,113 +56,168 @@ export default function ProjectsPage() {
     setProjects((p) => p.filter((x) => x.id !== id));
   }
 
+  const counts = useMemo(() => {
+    const c = { all: projects.length, draft: 0, in_progress: 0, completed: 0 };
+    projects.forEach((p) => {
+      const s = deriveStatus(p);
+      if (s in c) (c as any)[s]++;
+    });
+    return c;
+  }, [projects]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return projects.filter((p) => {
+      const status = deriveStatus(p);
+      if (filter !== "all" && status !== filter) return false;
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        (p.clientName || "").toLowerCase().includes(q)
+      );
+    });
+  }, [projects, filter, query]);
+
   if (loading) return <PageLoader message="Loading projects..." />;
 
   return (
     <ErrorBoundary>
-    <main className="w-full min-h-screen bg-slate-100">
-      <div className="w-full px-5 py-8">
-        <div className="max-w-6xl mx-auto">
-          <div className="mb-8 flex items-center justify-between">
-            <div>
-              <h1 className="text-3xl font-bold text-ink">Projects</h1>
-              <p className="text-slate-500 mt-1">Manage your SOW projects</p>
-            </div>
-            <a
-              href="/projects/new"
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 px-6 py-3 text-sm font-bold text-white hover:shadow-lg transition-all"
-            >
-              <i className="fa-solid fa-plus"></i> New Project
-            </a>
-          </div>
-
-          {error && (
-            <div className="mb-6 rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700">
-              <i className="fa-solid fa-triangle-exclamation mr-2"></i>{error}
-            </div>
-          )}
-
-          {projects.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-20 text-center">
-              <div className="text-6xl text-slate-300 mb-6">
-                <i className="fa-solid fa-folder-open"></i>
+      <main className="w-full min-h-[calc(100vh-64px)]">
+        <div className="w-full px-5 py-8">
+          <div className="max-w-6xl mx-auto">
+            <div className="mb-6 flex items-center justify-between gap-4 flex-wrap">
+              <div>
+                <h1 className="text-3xl font-bold text-slate-900">Projects</h1>
+                <p className="text-slate-500 mt-1 text-sm">Manage your SOW projects</p>
               </div>
-              <p className="mb-2 text-lg font-semibold text-slate-700">No projects yet</p>
-              <p className="mb-6 text-sm text-slate-500">
-                Create your first project to start generating SOW documents
-              </p>
               <a
                 href="/projects/new"
-                className="inline-block rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 px-6 py-3 text-sm font-bold text-white hover:shadow-lg transition-all"
+                className="brand-btn inline-flex items-center gap-2 rounded-xl px-6 py-2.5 text-sm font-bold"
               >
-                <i className="fa-solid fa-plus mr-2"></i>Create your first project
+                <i className="fa-solid fa-plus"></i> New Project
               </a>
             </div>
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {projects.map((p) => (
-                <a
-                  key={p.id}
-                  href={`/projects/${p.id}`}
-                  className="group relative rounded-2xl border border-slate-200 bg-white p-5 hover:border-violet-300 hover:shadow-lg transition-all"
-                >
-                  <button
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      remove(p.id);
-                    }}
-                    className="absolute top-3 right-3 text-slate-400 hover:text-red-500 text-xs opacity-0 group-hover:opacity-100 transition-opacity"
-                  >
-                    <i className="fa-solid fa-trash-can"></i>
-                  </button>
-                  <div className="flex items-center gap-3 mb-3">
-                    <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center text-white font-bold shadow">
-                      {p.name.charAt(0).toUpperCase()}
-                    </div>
-                    <div className="min-w-0">
-                      <h3 className="font-bold text-ink group-hover:text-violet-600 transition-colors truncate">
-                        {p.name}
-                      </h3>
-                      <p className="text-xs text-slate-500">{p.clientName || "No client"}</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <div className="flex gap-1">
-                      {[1, 2, 3].map((n) => (
-                        <div
-                          key={n}
-                          className={`h-1.5 w-8 rounded-full ${
-                            n <= p.steps.length
-                              ? "bg-gradient-to-r from-violet-500 to-purple-500"
-                              : "bg-slate-200"
-                          }`}
-                        ></div>
-                      ))}
-                    </div>
-                    <span
-                      className={`rounded-full px-2.5 py-1 text-xs font-medium capitalize ${
-                        p.status === "completed"
-                          ? "bg-emerald-100 text-emerald-700"
-                          : p.status === "in_progress"
-                          ? "bg-blue-100 text-blue-700"
-                          : "bg-slate-100 text-slate-600"
+
+            {/* Search + filter pills */}
+            <div className="card p-3 mb-5 flex flex-col sm:flex-row sm:items-center gap-3">
+              <div className="relative flex-1">
+                <i className="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search by project or client..."
+                  className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 bg-slate-50/50 text-sm focus:bg-white focus:border-violet-300 focus:outline-none focus:ring-2 focus:ring-violet-100 transition"
+                />
+              </div>
+              <div className="flex items-center gap-1.5 overflow-x-auto scroll-slim">
+                {FILTERS.map((f) => {
+                  const active = filter === f.key;
+                  return (
+                    <button
+                      key={f.key}
+                      onClick={() => setFilter(f.key)}
+                      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition border ${
+                        active
+                          ? "bg-violet-600 text-white border-violet-600 shadow-sm"
+                          : "bg-white text-slate-600 border-slate-200 hover:border-violet-300 hover:text-violet-700"
                       }`}
                     >
-                      {p.status.replace("_", " ")}
-                    </span>
-                  </div>
-                  <p className="mt-2 text-xs text-slate-400">
-                    <i className="fa-regular fa-clock mr-1"></i>
-                    Updated {new Date(p.updatedAt).toLocaleDateString()}
-                  </p>
-                </a>
-              ))}
+                      <i className={`fa-solid ${f.icon} text-[10px]`}></i>
+                      {f.label}
+                      <span className={`text-[10px] tabular-nums ${active ? "text-white/80" : "text-slate-400"}`}>
+                        {(counts as any)[f.key]}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          )}
+
+            {error && (
+              <div className="mb-6 rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700">
+                <i className="fa-solid fa-triangle-exclamation mr-2"></i>{error}
+              </div>
+            )}
+
+            {filtered.length === 0 ? (
+              <div className="card p-16 text-center">
+                <div className="mx-auto h-16 w-16 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-300 text-3xl mb-4">
+                  <i className="fa-solid fa-folder-open"></i>
+                </div>
+                <p className="mb-1 text-lg font-semibold text-slate-700">
+                  {projects.length === 0 ? "No projects yet" : "No projects match your filters"}
+                </p>
+                <p className="mb-5 text-sm text-slate-500">
+                  {projects.length === 0
+                    ? "Create your first project to start generating SOW documents"
+                    : "Try a different search term or status filter"}
+                </p>
+                {projects.length === 0 && (
+                  <a
+                    href="/projects/new"
+                    className="brand-btn inline-flex items-center gap-2 rounded-xl px-6 py-2.5 text-sm font-bold"
+                  >
+                    <i className="fa-solid fa-plus"></i>Create your first project
+                  </a>
+                )}
+              </div>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {filtered.map((p, idx) => {
+                  const status = deriveStatus(p);
+                  const pct = Math.min(100, (p.steps.length / 3) * 100);
+                  return (
+                    <a
+                      key={p.id}
+                      href={`/projects/${p.id}`}
+                      className="group card card-hover p-5 anim-slide-up relative"
+                      style={{ animationDelay: `${idx * 30}ms` }}
+                    >
+                      <button
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          remove(p.id);
+                        }}
+                        className="absolute top-3 right-3 h-7 w-7 rounded-md text-slate-400 hover:text-red-500 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition flex items-center justify-center"
+                        title="Delete project"
+                      >
+                        <i className="fa-solid fa-trash-can text-xs"></i>
+                      </button>
+                      <div className="flex items-center gap-3 mb-3">
+                        <div
+                          className="h-11 w-11 rounded-xl flex items-center justify-center text-white font-bold shadow brand-bg"
+                        >
+                          {p.name.charAt(0).toUpperCase()}
+                        </div>
+                        <div className="min-w-0 flex-1 pr-7">
+                          <h3 className="font-bold text-slate-900 group-hover:text-violet-600 transition-colors truncate">
+                            {p.name}
+                          </h3>
+                          <p className="text-xs text-slate-500 truncate">{p.clientName || "No client"}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between text-xs mb-1.5">
+                        <span className="text-slate-500 font-medium">
+                          {p.steps.length}/3 deliverables
+                        </span>
+                        <span className={statusBadge(status)}>{status.replace("_", " ")}</span>
+                      </div>
+                      <div className="progress-track">
+                        <div className="progress-bar" style={{ width: `${pct}%` }}></div>
+                      </div>
+                      <p className="mt-3 text-xs text-slate-400">
+                        <i className="fa-regular fa-clock mr-1"></i>
+                        Updated {new Date(p.updatedAt).toLocaleDateString()}
+                      </p>
+                    </a>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
-      </div>
-    </main>
+      </main>
     </ErrorBoundary>
   );
 }

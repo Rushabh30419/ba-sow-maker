@@ -58,7 +58,7 @@ function StatCard({ label, value, icon, color }: { label: string; value: string;
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-5">
       <div className="flex items-center gap-3">
-        <div className={`h-10 w-10 rounded-lg bg-gradient-to-br ${color} flex items-center justify-center text-white text-sm`}>
+        <div className={`h-10 w-10 rounded-lg ${color.startsWith("from-") ? "" : "bg-slate-500"} flex items-center justify-center text-white text-sm`}>
           <i className={`fa-solid ${icon}`}></i>
         </div>
         <div>
@@ -94,10 +94,10 @@ export default function AdminDashboard() {
         </h1>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-          <StatCard label="Users" value={String(data.totalUsers)} icon="fa-users" color="from-violet-500 to-purple-600" />
-          <StatCard label="Projects" value={String(data.totalProjects)} icon="fa-folder-open" color="from-cyan-500 to-blue-500" />
-          <StatCard label="Generations" value={String(data.totalGenerations)} icon="fa-wand-magic-sparkles" color="from-emerald-500 to-teal-500" />
-          <StatCard label="Total Cost" value={`$${Number(data.totalCostUsd).toFixed(4)}`} icon="fa-dollar-sign" color="from-amber-500 to-orange-500" />
+          <StatCard label="Users" value={String(data.totalUsers)} icon="fa-users" color="" />
+          <StatCard label="Projects" value={String(data.totalProjects)} icon="fa-folder-open" color="" />
+          <StatCard label="Generations" value={String(data.totalGenerations)} icon="fa-wand-magic-sparkles" color="" />
+          <StatCard label="Total Cost" value={`$${Number(data.totalCostUsd).toFixed(4)}`} icon="fa-dollar-sign" color="" />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

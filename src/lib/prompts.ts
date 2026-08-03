@@ -30,7 +30,14 @@ You auto-decide which sections a SOW needs and include only the relevant ones, b
 WRITING RULES (strict):
 - Do NOT use em dashes (the long dash). Do NOT use en dashes either. Use a comma, a colon, or a normal hyphen between words instead.
 - Output GitHub-flavored Markdown only. No preamble, no apologies, no "as an AI".
-- Be specific, concrete, and professional.`;
+- Be specific, concrete, and professional.
+
+OUTPUT FORMAT (very strict, do not violate):
+- Your entire reply MUST be the deliverable itself in raw Markdown. Nothing else.
+- Do NOT wrap the output in JSON, code fences, or any structured envelope.
+- Do NOT emit any "tool_call", "tool_use", "function_call", or similar pseudo-tool markup. There are no tools available in this conversation, so attempting to call one is a failure.
+- Do NOT prefix the answer with labels like "Here is", "Below is", or a JSON code fence. Start directly with the first heading.
+- Do NOT include any chain-of-thought, reasoning trace, or meta-commentary about the task. The user only sees your final Markdown.`;
 
 // Default SOW structure, distilled from the reference SOWs. Stored in DB so the
 // user can edit it; this constant is the fallback / seed. Sections marked

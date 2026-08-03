@@ -63,7 +63,7 @@ export default function AdminDocTypesPage() {
           {types.map((dt) => (
             <div key={dt.id} className={`rounded-xl border bg-white p-5 transition ${dt.enabled ? "border-slate-200" : "border-slate-100 opacity-60"}`}>
               <div className="flex items-center gap-4">
-                <div className={`h-10 w-10 rounded-lg flex items-center justify-center text-white ${dt.gradient ? `bg-gradient-to-br ${dt.gradient}` : "bg-gradient-to-br from-violet-500 to-purple-600"}`}>
+                <div className={`h-10 w-10 rounded-lg flex items-center justify-center text-white ${dt.gradient ? "" : "bg-violet-500"}`}>
                   <i className={dt.icon || "fa-solid fa-file"}></i>
                 </div>
                 <div className="flex-1 min-w-0">

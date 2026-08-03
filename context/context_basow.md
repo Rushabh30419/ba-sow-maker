@@ -227,3 +227,45 @@ TASK_COMPLETED
 ## Next Step: User sets remote EMBEDDINGS_PROVIDER+key in .env for command #1, or just runs command #2.
 
 TASK_COMPLETED
+
+## Task: Full Modern Redesign (2026-06-16)
+## Action:
+Rewrote 10 files with complete visual redesign:
+- globals.css: New design tokens (hero-mesh, card, badge, file-type, sidebar-dark, drop-zone, input-base utilities)
+- Navbar.tsx: Dark glass header (rgba(15,17,23,0.92) + backdrop-blur), brand orb, pill nav
+- page.tsx (home): Hero with mesh gradient bg, stat cards (live from API), doc type visuals, animated cards
+- projects/page.tsx: Search bar, status filter pills, progress bars, delete button on hover
+- projects/[id]/page.tsx: Dark left sidebar, 3-tab sidebar sections (Brief/Add Info/AI), inline project name edit, full-flow status, deliverable gradient icons, update-alert panel for regeneration
+- DocumentsPanel.tsx: File-type detection (PDF=red, DOCX=blue, MD=violet, etc.), drag-and-drop zone, visual cards
+- ChatPanel.tsx: Thread-based chat, user/AI avatars, typing dots, modern input area, attachment button
+- login/page.tsx + register/page.tsx: Hero-mesh background, glass card design
+- projects/new/page.tsx: Clean card with progress, styled drop-zone
+## Result: All pages compile, dev server returns 200s
+## Decision: Fixed Tailwind @apply restriction on CSS var opacity modifiers (use violet-200 ring instead)
+## Next Step: Docker rebuild for production
+
+TASK_COMPLETED
+
+## Task: Run project (dev)
+## Action: Docker Desktop socket dead — used system docker (`docker --context default`). Started `db` container only (user skipped embeddings/TEI per request). `npm install` (node_modules was missing prisma), `npm run db:push` (already in sync), `npm run dev` in background.
+## Result: App up at http://localhost:3000. /login → 200, / → 307 redirect to login (unauthed, expected). DB on localhost:15432.
+## Decision: Host dev mode instead of full docker build — branch has uncommitted redesign work.
+## Next Step: None — user drives app manually.
+
+TASK_COMPLETED
+
+## Task: Run project via Cloudflare tunnel
+## Action: App already running on :3000. Started `cloudflared tunnel --url http://localhost:3000` (pid 426345, log in scratchpad/cloudflared.log).
+## Result: Public URL https://craig-slot-alone-phys.trycloudflare.com — /login returns 200.
+## Decision: Used quick tunnel (trycloudflare.com), no Cloudflare account/DNS needed.
+## Next Step: For permanent URL, create named tunnel with `cloudflared tunnel login` + own domain.
+
+TASK_COMPLETED
+
+## Task: Fix Cloudflare tunnel — was tunneling wrong project
+## Action: Port 3000 belonged to amazon-sp-api. Killed old tunnel. Started BA-SOW-MAKER dev on port 3001 (pid 444463, log ~/basow-dev.log). Embeddings container up via system docker socket (/var/run/docker.sock; Docker Desktop socket dead). DB ba-sow-maker-db-1 already healthy on 15432. New tunnel pid 444903 (log ~/basow-tunnel.log).
+## Result: https://inter-invention-fin-warehouse.trycloudflare.com serves BA SOW Maker (title verified, /login 200). Note: /tmp filled to 0MB mid-task, blocked shell; user freed space.
+## Decision: Quick tunnel again; system docker socket for compose, not Docker Desktop.
+## Next Step: Named tunnel + own domain if permanent URL wanted.
+
+TASK_COMPLETED

@@ -41,7 +41,7 @@ export default function AdminProvidersPage() {
         <div className="space-y-3">
           {providers.map((p) => (
             <div key={p.key} className="rounded-xl border border-slate-200 bg-white p-5 flex items-center gap-4">
-              <div className="h-10 w-10 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center text-white">
+              <div className="h-10 w-10 rounded-lg bg-emerald-500 flex items-center justify-center text-white">
                 <i className="fa-solid fa-plug"></i>
               </div>
               <div className="flex-1">

@@ -5,10 +5,32 @@ import { useRouter } from "next/navigation";
 import { SpinnerInline } from "@/components/LoadingSpinner";
 import RichEditor from "@/components/RichEditor";
 
-// Strip tags to check the brief actually has text (not just empty markup).
 function hasText(html: string): boolean {
   return html.replace(/<[^>]+>/g, "").replace(/&nbsp;/gi, " ").trim().length > 0;
 }
+
+function fileType(name: string): "pdf" | "docx" | "md" | "txt" | "csv" | "json" | "html" | "other" {
+  const ext = (name.split(".").pop() || "").toLowerCase();
+  if (ext === "pdf") return "pdf";
+  if (ext === "docx") return "docx";
+  if (ext === "md" || ext === "markdown") return "md";
+  if (ext === "txt") return "txt";
+  if (ext === "csv") return "csv";
+  if (ext === "json") return "json";
+  if (ext === "html" || ext === "htm") return "html";
+  return "other";
+}
+
+const FT_META: Record<string, { label: string; icon: string }> = {
+  pdf:  { label: "PDF",  icon: "fa-file-pdf" },
+  docx: { label: "DOCX", icon: "fa-file-word" },
+  md:   { label: "MD",   icon: "fa-file-lines" },
+  txt:  { label: "TXT",  icon: "fa-file-lines" },
+  csv:  { label: "CSV",  icon: "fa-file-csv" },
+  json: { label: "JSON", icon: "fa-file-code" },
+  html: { label: "HTML", icon: "fa-file-code" },
+  other:{ label: "FILE", icon: "fa-file" },
+};
 
 interface Provider {
   key: string;
@@ -28,11 +50,13 @@ export default function NewProjectPage() {
   const [creating, setCreating] = useState(false);
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
+  const [drag, setDrag] = useState(false);
+  const [models, setModels] = useState<string[]>([]);
+  const [modelsLoading, setModelsLoading] = useState(false);
 
   function addFiles(list: FileList | null) {
     if (!list) return;
     const picked = Array.from(list);
-    // De-dupe by name+size so re-selecting the same file does not double-add.
     setFiles((prev) => {
       const seen = new Set(prev.map((f) => `${f.name}:${f.size}`));
       return [...prev, ...picked.filter((f) => !seen.has(`${f.name}:${f.size}`))];
@@ -42,9 +66,6 @@ export default function NewProjectPage() {
   function removeFile(idx: number) {
     setFiles((prev) => prev.filter((_, i) => i !== idx));
   }
-
-  const [models, setModels] = useState<string[]>([]);
-  const [modelsLoading, setModelsLoading] = useState(false);
 
   useEffect(() => {
     fetch("/api/providers")
@@ -57,7 +78,6 @@ export default function NewProjectPage() {
       .catch(() => {});
   }, []);
 
-  // Fetch the live model list whenever the selected provider changes.
   useEffect(() => {
     if (!provider) {
       setModels([]);
@@ -90,8 +110,6 @@ export default function NewProjectPage() {
       if (!res.ok) throw new Error(data.error || "Failed to create project");
       const projectId = data.project.id;
 
-      // Upload any selected files to the new project (RAG knowledge base).
-      // One failure does not abort the rest; failures are surfaced after.
       const failed: string[] = [];
       for (let i = 0; i < files.length; i++) {
         const f = files[i];
@@ -104,10 +122,7 @@ export default function NewProjectPage() {
         }).catch(() => null);
         if (!up || !up.ok) failed.push(f.name);
       }
-      if (failed.length) {
-        // Project exists; just warn and continue to it.
-        console.warn("Some files failed to upload:", failed);
-      }
+      if (failed.length) console.warn("Some files failed to upload:", failed);
       router.push(`/projects/${projectId}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create project");
@@ -117,57 +132,90 @@ export default function NewProjectPage() {
   }
 
   return (
-    <main className="w-full min-h-screen bg-slate-100">
-      <div className="w-full px-5 py-8">
-        <div className="max-w-2xl mx-auto">
+    <main className="w-full min-h-[calc(100vh-64px)]">
+      <div className="w-full px-5 py-8 sm:py-10">
+        <div className="max-w-3xl mx-auto anim-slide-up">
+          {/* Back link */}
           <a
             href="/projects"
-            className="inline-flex items-center gap-1 text-sm text-violet-600 hover:text-violet-800 hover:underline mb-6"
+            className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-violet-700 mb-5 transition group"
           >
-            <i className="fa-solid fa-arrow-left mr-1"></i> Back to Projects
+            <i className="fa-solid fa-arrow-left text-xs group-hover:-translate-x-0.5 transition-transform"></i>
+            Back to Projects
           </a>
 
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-            <div className="brand-gradient px-6 py-5">
-              <h1 className="text-2xl font-bold text-white">
-                <i className="fa-solid fa-plus mr-2"></i>New Project
-              </h1>
-              <p className="text-white/80 text-sm mt-1">
-                Paste your brief to get started
-              </p>
+          {/* Hero / progress card */}
+          <div className="card overflow-hidden">
+            <div className="hero-dark relative px-6 py-7 sm:px-8 sm:py-9">
+              <div className="flex items-start gap-4">
+                <div className="h-12 w-12 shrink-0 rounded-2xl bg-white/10 backdrop-blur border border-white/15 flex items-center justify-center text-white text-xl shadow-lg">
+                  <i className="fa-solid fa-rocket"></i>
+                </div>
+                <div className="flex-1">
+                  <h1 className="text-2xl sm:text-3xl font-bold text-white">New Project</h1>
+                  <p className="text-white/75 text-sm mt-1.5 max-w-xl">
+                    Paste your brief to get started. The more detail you give, the better the deliverables.
+                  </p>
+                </div>
+              </div>
+
+              {/* Step dots */}
+              <div className="mt-6 flex items-center gap-2 text-xs text-white/70">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-5 w-5 rounded-full bg-white text-violet-700 flex items-center justify-center text-[10px] font-bold">1</span>
+                  Brief
+                </span>
+                <span className="h-px flex-1 bg-white/20"></span>
+                <span className="inline-flex items-center gap-1.5 text-white/50">
+                  <span className="h-5 w-5 rounded-full bg-white/15 text-white/70 flex items-center justify-center text-[10px] font-bold">2</span>
+                  Generate
+                </span>
+                <span className="h-px flex-1 bg-white/10"></span>
+                <span className="inline-flex items-center gap-1.5 text-white/50">
+                  <span className="h-5 w-5 rounded-full bg-white/15 text-white/70 flex items-center justify-center text-[10px] font-bold">3</span>
+                  Export
+                </span>
+              </div>
             </div>
 
-            <form onSubmit={submit} className="p-6 space-y-5">
+            <form onSubmit={submit} className="p-6 sm:p-8 space-y-6">
               {providers.length === 0 && (
-                <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-                  <i className="fa-solid fa-triangle-exclamation mr-2"></i>
-                  No AI providers configured. Add an API key to <code className="bg-amber-100 px-1 rounded">.env.local</code> and restart.
+                <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 flex items-start gap-2.5">
+                  <i className="fa-solid fa-triangle-exclamation mt-0.5"></i>
+                  <span>
+                    No AI providers configured. Add an API key to{" "}
+                    <code className="bg-amber-100 px-1.5 py-0.5 rounded text-xs">.env.local</code> and restart.
+                  </span>
                 </div>
               )}
               {error && (
-                <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-                  <i className="fa-solid fa-circle-exclamation mr-2"></i>{error}
+                <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 flex items-start gap-2.5 anim-fade-in">
+                  <i className="fa-solid fa-circle-exclamation mt-0.5"></i>
+                  <span>{error}</span>
                 </div>
               )}
 
+              {/* Name + client */}
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Project name *
+                  <span className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-slate-700">
+                    <i className="fa-solid fa-folder text-violet-500 text-xs"></i>
+                    Project name <span className="text-red-500">*</span>
                   </span>
                   <input
-                    className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-violet-500 focus:ring-2 focus:ring-violet-200 focus:outline-none transition"
+                    className="input-base"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="VeylanLabs, Premium Trading SaaS"
+                    placeholder="e.g. VeylanLabs Premium Trading SaaS"
                   />
                 </label>
                 <label className="block">
-                  <span className="mb-1.5 block text-sm font-semibold text-slate-700">
+                  <span className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-slate-700">
+                    <i className="fa-solid fa-building text-violet-500 text-xs"></i>
                     Client
                   </span>
                   <input
-                    className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-violet-500 focus:ring-2 focus:ring-violet-200 focus:outline-none transition"
+                    className="input-base"
                     value={clientName}
                     onChange={(e) => setClientName(e.target.value)}
                     placeholder="Company name"
@@ -175,33 +223,54 @@ export default function NewProjectPage() {
                 </label>
               </div>
 
-              <label className="block">
-                <span className="mb-1.5 block text-sm font-semibold text-slate-700">
-                  Project requirements / brief *
-                </span>
-                <RichEditor
-                  value={requirements}
-                  onChange={setRequirements}
-                  minHeight="13rem"
-                  placeholder="Paste everything: goals, features, integrations, tech stack, constraints…"
-                />
-              </label>
+              {/* Brief */}
+              <div>
+                <label className="block">
+                  <span className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-slate-700">
+                    <i className="fa-solid fa-file-lines text-violet-500 text-xs"></i>
+                    Project requirements / brief <span className="text-red-500">*</span>
+                  </span>
+                  <RichEditor
+                    value={requirements}
+                    onChange={setRequirements}
+                    minHeight="14rem"
+                    placeholder="Paste everything: goals, features, integrations, tech stack, constraints, deadlines…"
+                  />
+                  <span className="mt-1.5 block text-xs text-slate-400">
+                    <i className="fa-solid fa-lightbulb text-amber-400 mr-1"></i>
+                    Tip: include audience, success metrics and any must-have integrations for sharper outputs.
+                  </span>
+                </label>
+              </div>
 
-              <div className="block">
-                <span className="mb-1.5 block text-sm font-semibold text-slate-700">
-                  Reference files{" "}
+              {/* Reference files (drag & drop) */}
+              <div>
+                <span className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-slate-700">
+                  <i className="fa-solid fa-paperclip text-violet-500 text-xs"></i>
+                  Reference files
                   <span className="text-slate-400 font-normal">
-                    (optional, PDF/DOCX/TXT, max 15 MB each)
+                    — optional, PDF / DOCX / TXT / MD, max 15 MB each
                   </span>
                 </span>
-                <label className="flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-slate-300 px-4 py-6 text-center transition hover:border-violet-400 hover:bg-violet-50/40">
-                  <i className="fa-solid fa-cloud-arrow-up mb-2 text-2xl text-violet-400"></i>
-                  <span className="text-sm font-medium text-slate-600">
-                    Click to upload files
-                  </span>
-                  <span className="text-xs text-slate-400">
+                <label
+                  className={`drop-zone cursor-pointer ${drag ? "is-drag" : ""}`}
+                  onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
+                  onDragLeave={() => setDrag(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDrag(false);
+                    if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
+                  }}
+                >
+                  <div className="h-12 w-12 rounded-2xl bg-violet-100 text-violet-600 flex items-center justify-center text-xl">
+                    <i className="fa-solid fa-cloud-arrow-up"></i>
+                  </div>
+                  <p className="text-sm font-semibold text-slate-700">
+                    {drag ? "Drop to upload" : "Drag & drop or click to upload"}
+                  </p>
+                  <p className="text-xs text-slate-500">
                     Briefs, RFPs, specs, prior SOWs — used to ground the AI
-                  </span>
+                  </p>
                   <input
                     type="file"
                     multiple
@@ -213,38 +282,49 @@ export default function NewProjectPage() {
                   />
                 </label>
                 {files.length > 0 && (
-                  <ul className="mt-2 space-y-1.5">
-                    {files.map((f, i) => (
-                      <li
-                        key={`${f.name}:${f.size}:${i}`}
-                        className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
-                      >
-                        <i className="fa-regular fa-file text-violet-500"></i>
-                        <span className="flex-1 truncate text-slate-700">{f.name}</span>
-                        <span className="text-xs text-slate-400">
-                          {(f.size / 1024 / 1024).toFixed(2)} MB
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => removeFile(i)}
-                          className="text-slate-400 hover:text-red-500"
-                          title="Remove"
+                  <ul className="mt-3 space-y-1.5">
+                    {files.map((f, i) => {
+                      const ft = fileType(f.name);
+                      const meta = FT_META[ft];
+                      return (
+                        <li
+                          key={`${f.name}:${f.size}:${i}`}
+                          className="flex items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm group"
                         >
-                          <i className="fa-solid fa-xmark"></i>
-                        </button>
-                      </li>
-                    ))}
+                          <span className={`h-8 w-8 rounded-lg flex items-center justify-center text-white text-xs shadow-sm fileicon-${ft}`}>
+                            <i className={`fa-solid ${meta.icon}`}></i>
+                          </span>
+                          <span className={`filepill-${ft} text-[10px] font-bold uppercase tracking-wide border rounded px-1.5 py-0.5`}>
+                            {meta.label}
+                          </span>
+                          <span className="flex-1 truncate text-slate-700">{f.name}</span>
+                          <span className="text-xs text-slate-400 tabular-nums">
+                            {(f.size / 1024 / 1024).toFixed(2)} MB
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => removeFile(i)}
+                            className="h-7 w-7 rounded-md text-slate-400 hover:text-red-500 hover:bg-red-50 transition flex items-center justify-center"
+                            title="Remove"
+                          >
+                            <i className="fa-solid fa-xmark text-xs"></i>
+                          </button>
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </div>
 
+              {/* AI provider + model */}
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="mb-1.5 block text-sm font-semibold text-slate-700">
+                  <span className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-slate-700">
+                    <i className="fa-solid fa-microchip text-violet-500 text-xs"></i>
                     AI provider
                   </span>
                   <select
-                    className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-violet-500 focus:ring-2 focus:ring-violet-200 focus:outline-none transition"
+                    className="select-base"
                     value={provider}
                     onChange={(e) => setProvider(e.target.value)}
                   >
@@ -257,13 +337,16 @@ export default function NewProjectPage() {
                   </select>
                 </label>
                 <label className="block">
-                  <span className="mb-1.5 block text-sm font-semibold text-slate-700">
-                    Model{" "}
+                  <span className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-slate-700">
+                    <i className="fa-solid fa-cube text-violet-500 text-xs"></i>
+                    Model
                     <span className="text-slate-400 font-normal">(optional)</span>
-                    {modelsLoading && <i className="fa-solid fa-spinner fa-spin ml-1 text-slate-400"></i>}
+                    {modelsLoading && (
+                      <i className="fa-solid fa-spinner fa-spin text-slate-400 text-xs"></i>
+                    )}
                   </span>
                   <select
-                    className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-violet-500 focus:ring-2 focus:ring-violet-200 focus:outline-none transition"
+                    className="select-base"
                     value={model}
                     onChange={(e) => setModel(e.target.value)}
                   >
@@ -277,21 +360,38 @@ export default function NewProjectPage() {
                 </label>
               </div>
 
-              <button
-                type="submit"
-                disabled={creating || providers.length === 0}
-                className="brand-btn w-full rounded-lg px-5 py-3 text-sm font-bold"
-              >
-                {creating ? (
-                  <span className="inline-flex items-center gap-2">
-                    <SpinnerInline /> {progress || "Creating project..."}
-                  </span>
-                ) : (
-                  <span>
-                    <i className="fa-solid fa-arrow-right mr-2"></i>Create project
-                  </span>
+              <div className="border-t border-slate-100 pt-5 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                <button
+                  type="submit"
+                  disabled={creating || providers.length === 0}
+                  className="brand-btn rounded-xl px-6 py-3 text-sm font-bold flex-1 sm:flex-none"
+                >
+                  {creating ? (
+                    <span className="inline-flex items-center gap-2">
+                      <SpinnerInline /> {progress || "Creating project..."}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-2">
+                      <i className="fa-solid fa-wand-magic-sparkles"></i>
+                      Create project
+                      <i className="fa-solid fa-arrow-right text-xs opacity-80"></i>
+                    </span>
+                  )}
+                </button>
+                <a
+                  href="/projects"
+                  className="text-sm text-slate-500 hover:text-slate-800 font-medium text-center sm:text-left px-3 py-2"
+                >
+                  Cancel
+                </a>
+                {creating && (
+                  <div className="flex-1 min-w-[160px]">
+                    <div className="progress-track">
+                      <div className="progress-bar indeterminate"></div>
+                    </div>
+                  </div>
                 )}
-              </button>
+              </div>
             </form>
           </div>
         </div>

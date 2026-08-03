@@ -129,7 +129,7 @@ export async function* completeStream(
             const evt = JSON.parse(payload);
             if (evt.type === "content_block_delta" && evt.delta?.text) {
               piece += evt.delta.text;
-              yield { type: "text", text: evt.delta.text };
+              yield { type: "text", text: stripStreamPiece(evt.delta.text) };
             } else if (evt.type === "message_start" && evt.message?.usage) {
               const u = evt.message.usage;
               totalInput += (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
@@ -198,7 +198,7 @@ export async function* completeStream(
             const delta = evt?.choices?.[0]?.delta;
             if (delta?.content) {
               piece += delta.content;
-              yield { type: "text", text: delta.content };
+              yield { type: "text", text: stripStreamPiece(delta.content) };
             }
             const fr = evt?.choices?.[0]?.finish_reason;
             if (fr) finishReason = fr;
@@ -229,6 +229,17 @@ export async function* completeStream(
   yield { type: "done" };
 }
 
+function stripStreamPiece(piece: string): string {
+  // Streaming pieces arrive token-by-token, so we can't reliably unwrap a full
+  // tool-call JSON envelope here. But we can drop the common leading wrappers
+  // and the trailing fences so the user never sees raw JSON.
+  let out = piece;
+  out = out.replace(/```json\s*/gi, "");
+  out = out.replace(/^\s*\{\s*"tool_(?:name|input)"/, "");
+  out = out.replace(/"\s*\}\s*$/, "");
+  return out;
+}
+
 function stripReasoning(raw: string): string {
   let out = raw;
   out = out.replace(/<(think|reasoning)>[\s\S]*?<\/\1>/gi, "");
@@ -240,7 +251,74 @@ function stripReasoning(raw: string): string {
         ? out.slice(out.search(/<\/(?:think|reasoning)>/i)).replace(/^<\/(?:think|reasoning)>/i, "")
         : out.replace(danglingOpen, "");
   }
+  out = unwrapToolCallEnvelope(out);
   return removeEmDashes(out).trim();
+}
+
+// Some models (notably MiniMax) occasionally wrap their reply in a fake
+// tool-call JSON envelope such as:
+//   {"tool_name":"str_replace_editor","tool_input":{"file_path":"...","content":"<real markdown>"}}
+// or
+//   ```json\n{ "content": "<real markdown>" }\n```
+// Strip these wrappers so the user sees the deliverable, not the envelope.
+function unwrapToolCallEnvelope(s: string): string {
+  let out = s.trim();
+
+  // 1) Try to parse the whole reply as JSON and look for common content fields.
+  const parsed = tryParseJson(out);
+  if (parsed && typeof parsed === "object") {
+    const inner =
+      pickContentField(parsed) ??
+      pickContentField(parsed.tool_input) ??
+      pickContentField(parsed.tool_use) ??
+      pickContentField(parsed.function_call);
+    if (inner && typeof inner === "string" && inner.length > 20) return inner.trim();
+  }
+
+  // 2) ```json ... ``` fenced block containing the same envelope.
+  const fence = out.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fence) {
+    const inside = tryParseJson(fence[1].trim());
+    if (inside && typeof inside === "object") {
+      const inner =
+        pickContentField(inside) ??
+        pickContentField(inside.tool_input) ??
+        pickContentField(inside.tool_use) ??
+        pickContentField(inside.function_call);
+      if (inner && typeof inner === "string" && inner.length > 20) return inner.trim();
+    }
+  }
+
+  // 3) Bare {"content":"..."} or {"text":"..."} without the fence.
+  const loose = out.match(/\{[\s\S]*\}/);
+  if (loose) {
+    const obj = tryParseJson(loose[0]);
+    if (obj && typeof obj === "object") {
+      const inner = pickContentField(obj);
+      if (inner && typeof inner === "string" && inner.length > 20 && out.trim().length - inner.length < 200) {
+        return inner.trim();
+      }
+    }
+  }
+
+  return out;
+}
+
+function tryParseJson(s: string): any | null {
+  try {
+    return JSON.parse(s);
+  } catch {
+    return null;
+  }
+}
+
+function pickContentField(o: any): string | null {
+  if (!o || typeof o !== "object") return null;
+  for (const key of ["content", "text", "markdown", "body", "output", "result", "message"]) {
+    const v = o[key];
+    if (typeof v === "string" && v.trim().length > 0) return v;
+  }
+  return null;
 }
 
 function removeEmDashes(s: string): string {

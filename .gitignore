@@ -14,3 +14,6 @@ next-env.d.ts
 
 # TS build cache
 tsconfig.tsbuildinfo
+
+# DB dumps
+DBbackup/
