@@ -357,3 +357,16 @@ TASK_COMPLETED
 ## Next Step: Module 7 Roles — formalise the role definitions, capability matrix and a single authorisation surface both ladders resolve through.
 
 TASK_COMPLETED
+
+## Task: Enterprise v2 — Module 7 Roles
+## Action:
+- New src/lib/authz.ts: single declarative capability matrix. 24 capabilities across org/workspace/content. ORG_CAPABILITIES + TENANT_CAPABILITIES are now the ONLY definition.
+- Derived the previously hand-written role arrays from it: ORG_READ_ROLES = orgRolesWith("org.read"), ORG_MANAGE_ROLES = orgRolesWith("org.member.manage"), TENANT_READ/WRITE/MANAGE_ROLES = tenantRolesWith(...). Replaced literal "OWNER" checks in organizations.ts with orgRolesWith("org.owner.manage") / ("org.delete").
+- Added authorizeOrg / authorizeTenant returning an AuthzContext with can() / require() / capabilities / viaOrg. Both ladders unioned; authorizeTenant requires tenant.read to enter at all, which is what refuses a plain org MEMBER.
+- /api/auth/me now returns capabilities for the active workspace so the UI can gate — explicitly a hint, not the check.
+- Deliberate lines drawn: org.delete + org.owner.manage are OWNER-only (an ADMIN who could grant OWNER could promote themselves); BILLING gets no workspace capability (finance doesn't need client deliverables); MEMBER gets no workspace capability (keeps a workspace a boundary, not a folder); project.delete sits at MANAGER not CONTRIBUTOR (it destroys the version history).
+## Result: tsc clean, next build compiled, vitest 274/274 (28 new). The pre-existing 246 stayed green through the refactor, which is what confirmed behaviour was preserved rather than merely restructured.
+## Decision: Kept requireOrgRole/requireTenantRole signatures and query shapes intact and only changed where their role arrays come from. A full rewrite of the guards would have invalidated the existing tests, removing the very safety net proving the refactor was behaviour-preserving.
+## Next Step: Module 8 Permissions — enforce capabilities on the remaining routes (projects, documents, chat, generation, export) which still authorise by row ownership.
+
+TASK_COMPLETED

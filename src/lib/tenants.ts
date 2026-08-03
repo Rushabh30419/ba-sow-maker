@@ -2,6 +2,7 @@ import type { OrgRole, TenantRole, Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { slugify, invalidateTenancyCache } from "./tenancy";
 import { requireOrgRole, ORG_MANAGE_ROLES } from "./organizations";
+import { tenantRolesWith } from "./authz";
 import {
   BadRequestError,
   ConflictError,
@@ -23,9 +24,10 @@ import {
 //  a workspace to manage it, and a workspace admin never gains org-wide power.
 // ─────────────────────────────────────────────────────────────────────────────
 
-export const TENANT_READ_ROLES: TenantRole[] = ["ADMIN", "MANAGER", "CONTRIBUTOR", "VIEWER"];
-export const TENANT_WRITE_ROLES: TenantRole[] = ["ADMIN", "MANAGER", "CONTRIBUTOR"];
-export const TENANT_MANAGE_ROLES: TenantRole[] = ["ADMIN"];
+// Derived from the capability matrix in ./authz, which is the only definition.
+export const TENANT_READ_ROLES: TenantRole[] = tenantRolesWith("tenant.read");
+export const TENANT_WRITE_ROLES: TenantRole[] = tenantRolesWith("project.create");
+export const TENANT_MANAGE_ROLES: TenantRole[] = tenantRolesWith("tenant.member.manage");
 
 export interface TenantAccess {
   tenantId: string;
@@ -109,6 +111,8 @@ async function uniqueSlug(orgId: string, base: string, excludeTenantId?: string)
 // ── Workspaces ───────────────────────────────────────────────────────────────
 
 export async function listTenants(userId: string, orgId: string) {
+  // Every organization member may ask, including GUEST; the filter below is
+  // what decides how much they actually see.
   const { role } = await requireOrgRole(userId, orgId, [
     "OWNER",
     "ADMIN",

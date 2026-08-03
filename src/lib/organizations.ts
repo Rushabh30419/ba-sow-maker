@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { OrgRole, TenantRole, Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { slugify, invalidateTenancyCache } from "./tenancy";
+import { orgRolesWith } from "./authz";
 import {
   BadRequestError,
   ConflictError,
@@ -22,10 +23,12 @@ import {
 //    - an invitation's raw token is shown once and never stored
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Derived from the capability matrix in ./authz, which is the only definition.
+// Hand-written role arrays drift the moment a capability is added.
 /** Roles allowed to read the member list and the organization's settings. */
-export const ORG_READ_ROLES: OrgRole[] = ["OWNER", "ADMIN", "BILLING", "MEMBER"];
+export const ORG_READ_ROLES: OrgRole[] = orgRolesWith("org.read");
 /** Roles allowed to invite, remove and re-role members. */
-export const ORG_MANAGE_ROLES: OrgRole[] = ["OWNER", "ADMIN"];
+export const ORG_MANAGE_ROLES: OrgRole[] = orgRolesWith("org.member.manage");
 
 export const INVITATION_TTL_DAYS = 14;
 
@@ -184,7 +187,7 @@ export async function updateOrganization(
 }
 
 export async function deleteOrganization(userId: string, orgId: string) {
-  await requireOrgRole(userId, orgId, ["OWNER"]);
+  await requireOrgRole(userId, orgId, orgRolesWith("org.delete"));
 
   const org = await prisma.organization.findUnique({
     where: { id: orgId },
@@ -251,7 +254,10 @@ export async function changeMemberRole(
   });
   if (!target) throw new NotFoundError("That person is not a member of this organization.");
 
-  if ((role === "OWNER" || target.role === "OWNER") && actor.role !== "OWNER") {
+  if (
+    (role === "OWNER" || target.role === "OWNER") &&
+    !orgRolesWith("org.owner.manage").includes(actor.role)
+  ) {
     throw new ForbiddenError("Only an owner can grant or revoke the owner role.");
   }
 
@@ -278,7 +284,7 @@ export async function removeMember(actorId: string, orgId: string, targetUserId:
   });
   if (!target) throw new NotFoundError("That person is not a member of this organization.");
 
-  if (target.role === "OWNER" && actor.role !== "OWNER") {
+  if (target.role === "OWNER" && !orgRolesWith("org.owner.manage").includes(actor.role)) {
     throw new ForbiddenError("Only an owner can remove another owner.");
   }
   if (target.role === "OWNER" && (await ownerCount(orgId)) <= 1) {
@@ -329,7 +335,7 @@ export async function createInvitation(
 ): Promise<CreatedInvitation> {
   const actor = await requireOrgRole(actorId, orgId, ORG_MANAGE_ROLES);
 
-  if (input.orgRole === "OWNER" && actor.role !== "OWNER") {
+  if (input.orgRole === "OWNER" && !orgRolesWith("org.owner.manage").includes(actor.role)) {
     throw new ForbiddenError("Only an owner can invite another owner.");
   }
 

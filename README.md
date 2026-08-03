@@ -81,6 +81,13 @@ so a password change or "sign out everywhere" evicts every device. Passwords
 must be at least 12 characters. See
 [docs/authentication.md](docs/authentication.md).
 
+## Roles and permissions
+
+`src/lib/authz.ts` holds the one capability matrix. Organization role and
+workspace role are unioned; a workspace role never grants an organization
+capability. The role arrays the services use are derived from the matrix rather
+than written by hand. See [docs/roles.md](docs/roles.md).
+
 ## Users
 
 Profile, password and "sign out everywhere" live on `/settings`. Platform

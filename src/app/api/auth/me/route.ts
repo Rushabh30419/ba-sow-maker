@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { route } from "@/lib/api";
 import { getUserTenants, resolveTenantScope } from "@/lib/tenancy";
+import { capabilitiesFor } from "@/lib/authz";
 
 export const dynamic = "force-dynamic";
 
@@ -33,5 +34,9 @@ export const GET = route({}, async ({ userId, session }) => {
       orgRole: active.orgRole,
       tenantRole: active.tenantRole,
     },
+    // What the client may render as enabled. The server enforces the same
+    // matrix on every request; this only prevents offering actions that would
+    // be refused, it is never the check itself.
+    capabilities: capabilitiesFor(active.orgRole, active.tenantRole),
   };
 });
