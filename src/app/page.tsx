@@ -1,16 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { SkeletonBlock } from "@/components/LoadingSpinner";
-
-interface ProjectRow {
-  id: string;
-  name: string;
-  clientName: string | null;
-  status: string;
-  updatedAt: string;
-  steps: { stepKey: string }[];
-}
+import WorkspaceDashboard from "@/components/WorkspaceDashboard";
 
 const FEATURES = [
   {
@@ -39,31 +29,7 @@ const DOC_VISUALS = [
   { key: "ms",  label: "Plan", icon: "fa-bullseye",         color: "bg-emerald-500", rotate: "-3deg" },
 ];
 
-function statusBadge(s: string) {
-  if (s === "completed") return "badge badge-emerald";
-  if (s === "in_progress") return "badge badge-cyan";
-  return "badge badge-slate";
-}
-
 export default function Home() {
-  const [projects, setProjects] = useState<ProjectRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [stats, setStats] = useState({ projects: 0, docs: 0, completed: 0 });
-
-  useEffect(() => {
-    fetch("/api/projects")
-      .then((r) => r.json())
-      .then((d) => {
-        const list: ProjectRow[] = d.projects || [];
-        setProjects(list.slice(0, 4));
-        const docs = list.reduce((acc, p) => acc + (p.steps?.length || 0), 0);
-        const completed = list.filter((p) => p.status === "completed").length;
-        setStats({ projects: list.length, docs, completed });
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, []);
-
   return (
     <main>
       {/* Hero — solid dark */}
@@ -122,44 +88,8 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Live stat cards */}
-      <section className="max-w-6xl mx-auto px-5 -mt-10 relative z-10">
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div className="stat-card anim-slide-up" style={{ animationDelay: "0ms" }}>
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Total projects</p>
-                <p className="mt-2 text-3xl font-bold text-slate-900">{loading ? "—" : stats.projects}</p>
-              </div>
-              <span className="stat-icon bg-violet-500">
-                <i className="fa-solid fa-folder-open"></i>
-              </span>
-            </div>
-          </div>
-          <div className="stat-card anim-slide-up" style={{ animationDelay: "80ms" }}>
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Docs generated</p>
-                <p className="mt-2 text-3xl font-bold text-slate-900">{loading ? "—" : stats.docs}</p>
-              </div>
-              <span className="stat-icon bg-cyan-500">
-                <i className="fa-solid fa-file-lines"></i>
-              </span>
-            </div>
-          </div>
-          <div className="stat-card anim-slide-up" style={{ animationDelay: "160ms" }}>
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Completed</p>
-                <p className="mt-2 text-3xl font-bold text-slate-900">{loading ? "—" : stats.completed}</p>
-              </div>
-              <span className="stat-icon bg-emerald-500">
-                <i className="fa-solid fa-circle-check"></i>
-              </span>
-            </div>
-          </div>
-        </div>
-      </section>
+      {/* Real, workspace-scoped metrics, recent projects and activity */}
+      <WorkspaceDashboard />
 
       {/* Features */}
       <section className="max-w-6xl mx-auto px-5 py-20">
@@ -183,52 +113,6 @@ export default function Home() {
           ))}
         </div>
       </section>
-
-      {/* Recent projects */}
-      {loading ? (
-        <div className="max-w-6xl mx-auto px-5 pb-16">
-          <div className="card">
-            <SkeletonBlock />
-          </div>
-        </div>
-      ) : projects.length > 0 ? (
-        <section className="max-w-6xl mx-auto px-5 pb-16">
-          <div className="mb-6 flex items-center justify-between">
-            <h2 className="text-2xl font-bold text-slate-900">Recent projects</h2>
-            <a href="/projects" className="text-sm font-semibold text-violet-600 hover:underline">
-              See all <i className="fa-solid fa-arrow-right ml-1 text-xs"></i>
-            </a>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {projects.map((p) => (
-              <a
-                key={p.id}
-                href={`/projects/${p.id}`}
-                className="group card card-hover p-5"
-              >
-                <div className="flex items-center justify-between mb-3">
-                  <div className="h-11 w-11 rounded-xl flex items-center justify-center text-white font-bold text-sm shadow brand-bg">
-                    {p.name.charAt(0).toUpperCase()}
-                  </div>
-                  <span className={statusBadge(p.status)}>{p.status.replace("_", " ")}</span>
-                </div>
-                <h3 className="font-semibold text-slate-900 group-hover:text-violet-600 transition-colors">
-                  {p.name}
-                </h3>
-                <p className="mt-1 text-xs text-slate-500">
-                  {p.clientName || "No client"} · {p.steps.length}/3
-                </p>
-                <div className="mt-3 progress-track">
-                  <div
-                    className="progress-bar"
-                    style={{ width: `${Math.min(100, (p.steps.length / 3) * 100)}%` }}
-                  ></div>
-                </div>
-              </a>
-            ))}
-          </div>
-        </section>
-      ) : null}
 
       {/* CTA — solid dark */}
       <section className="hero-dark py-20">

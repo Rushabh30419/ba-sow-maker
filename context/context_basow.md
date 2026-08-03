@@ -385,3 +385,18 @@ TASK_COMPLETED
 ## Next Step: Module 9 Dashboard — workspace-scoped landing view with real metrics.
 
 TASK_COMPLETED
+
+## Task: Enterprise v2 — Module 9 Dashboard
+## Action:
+- New src/lib/dashboard.ts + GET /api/dashboard. Every figure aggregated in the DB and scoped to one workspace.
+- Fixed a real reporting bug: the home page counted its stat cards from `GET /api/projects` in the browser — one page of 25 rows — so "Total projects" capped at 25 and the other figures only counted that page. None of it was workspace-scoped.
+- Metrics: projects split draft/in-progress/complete, deliverables (project_steps), knowledge base (documents + how many reached `ready`), members, spend this month (UTC month boundary), active queued/running jobs, 6 recent projects, 15 recent audit entries.
+- Project classification: complete when status says so OR steps >= enabled document type count; the auto-complete rule is skipped when no type is enabled, otherwise `steps >= 0` would call every project finished.
+- Usage gating: cost/tokens require usage.read (ADMIN/MANAGER). For CONTRIBUTOR/VIEWER the aggregate is NOT QUERIED at all rather than queried and stripped; the stat card falls back to member count. Decimal -> number on the way out.
+- New WorkspaceDashboard component; home page hero and features kept, its client-side stats + hand-rolled recent-projects block removed.
+## Result: tsc clean, next build compiled, vitest 303/303 (11 new).
+## Verified live: fresh workspace with 3 projects -> projects:3, draft:3, usage visible for the OWNER. Second user invited as VIEWER -> same 3 projects, members:2, canSeeUsage:false, usageThisMonth:null, and no leakage of the other tenant's 34 projects. Test accounts + orgs deleted; DB back to 1 user / 34 projects / 1 org.
+## Decision: Kept the marketing hero and "How it works" section rather than replacing the page wholesale — it is still the signed-in landing page and the request was for real metrics, not a redesign.
+## Next Step: Module 10 Projects — bring the project module fully onto the service/route-factory pattern, add audit entries for project lifecycle events, and tenant-aware project listing filters.
+
+TASK_COMPLETED

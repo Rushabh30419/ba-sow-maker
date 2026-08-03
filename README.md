@@ -81,6 +81,13 @@ so a password change or "sign out everywhere" evicts every device. Passwords
 must be at least 12 characters. See
 [docs/authentication.md](docs/authentication.md).
 
+## Dashboard
+
+The home page shows workspace-scoped metrics from `GET /api/dashboard`: project
+counts, deliverables, knowledge base size, active generation runs, recent
+projects and activity. Cost and token figures require `usage.read`. See
+[docs/dashboard.md](docs/dashboard.md).
+
 ## Roles and permissions
 
 `src/lib/authz.ts` holds the one capability matrix. Organization role and
