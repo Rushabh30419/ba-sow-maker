@@ -116,6 +116,14 @@ on the streaming path as well as the buffered one, which needs a sanitiser that
 survives a chunk boundary falling inside `<thi|nk>` or ` |— `. See
 [docs/ai-engine.md](docs/ai-engine.md).
 
+## Chat contexts
+
+Named conversations inside a project, each with its own history and documents.
+The system prompt is assembled under a fixed character budget per source (brief,
+deliverables, retrieved chunks, history) rather than concatenated, since all four
+are unbounded in principle and the provider bills for the whole prompt on every
+message. See [docs/context-engine.md](docs/context-engine.md).
+
 ## Knowledge base
 
 Per-project document upload, extraction and pgvector indexing. Uploads are

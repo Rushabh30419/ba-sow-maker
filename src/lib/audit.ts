@@ -40,6 +40,8 @@ export type AuditAction =
   | "project.deleted"
   | "document.uploaded"
   | "document.deleted"
+  | "chat.context_created"
+  | "chat.context_deleted"
   // Users
   | "user.profile_updated"
   | "user.email_changed"

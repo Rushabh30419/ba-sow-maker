@@ -479,3 +479,32 @@ recognisable until the whole reply has arrived.
 Module 13 — Context Engine.
 
 TASK_COMPLETED
+
+## Task: Module 13 — Context Engine
+## Action:
+- Added `src/lib/chat.ts`: listContexts / createContext / renameContext /
+  deleteContext / listMessages / sendMessage, all behind `requireProjectAccess`.
+  The 209-line message route is now 25 lines.
+- Budgeted prompt assembly (`buildSystemPrompt`, `windowHistory`, `truncate`):
+  brief 4k, all deliverables together 24k, reference 16k, history 16k, retrieval
+  query 2k. Truncation always leaves a marker.
+- Moved all three context routes onto the `route()` factory; added
+  `chat.context_created` / `chat.context_deleted` audit actions (names only).
+- Tests: `chat.test.ts` (32). 424/424 green, `tsc --noEmit` clean, build OK.
+## Result:
+Live-verified on port 3007: create 201, blank name 400, list with flattened
+counts, rename 200, foreign context id 404, real chat answer (2096 chars, 0 em
+dashes), delete 200 + audit rows carrying names only. A 98 000 character message
+hung past the 120s route ceiling before the query cap and answered in 103s after
+it. Test account and org deleted; DB back to 1 user / 1 org / 34 projects.
+## Decision:
+Three real prompt-size defects fixed. Deliverables were capped per document
+rather than in total, so six generated documents built a 48k prompt before
+anything else was added. History was trimmed by turn count only, while the schema
+allows a 100k message. The retrieval query was the entire message, which the
+embeddings model cannot take. The latest turn is truncated rather than dropped:
+dropping it would send the model a conversation with no question in it.
+## Next Step:
+Module 14 — Background Jobs.
+
+TASK_COMPLETED
