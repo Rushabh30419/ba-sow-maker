@@ -110,7 +110,7 @@ export default function SettingsPage() {
           {/* Back link */}
           <Link
             href="/projects"
-            className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-violet-700 transition group"
+            className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-[var(--brand-secondary)] transition group"
           >
             <i className="fa-solid fa-arrow-left text-xs group-hover:-translate-x-0.5 transition-transform"></i>
             Back to Projects
@@ -120,27 +120,21 @@ export default function SettingsPage() {
           <div className="card overflow-hidden">
             <div className="hero-dark relative px-6 py-7 sm:px-8 sm:py-8">
               <div className="flex items-start gap-4">
-                <div className="h-12 w-12 shrink-0 rounded-2xl bg-white/10 backdrop-blur border border-white/15 flex items-center justify-center text-white text-xl shadow-lg">
+                <div className="h-12 w-12 shrink-0 rounded-lg bg-white/10 backdrop-blur border border-white/15 flex items-center justify-center text-white text-xl shadow-lg">
                   <i className="fa-solid fa-sliders"></i>
                 </div>
                 <div className="flex-1">
-                  <h1 className="text-2xl sm:text-3xl font-bold text-white">Workspace Settings</h1>
+                  <h1 className="text-2xl sm:text-3xl font-semibold text-white">Workspace Settings</h1>
                   <p className="text-white/75 text-sm mt-1.5 max-w-xl">
                     Branding, AI persona and SOW format. Applied across the app and to every exported document.
                   </p>
                 </div>
                 {error && (
-                  <span className="inline-flex items-center gap-1.5 rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700" role="alert">
+                  <span className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--danger)]/5 px-3 py-1.5 text-xs font-semibold text-[var(--danger)]" role="alert">
                     <i className="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
                     {error}
                   </span>
                 )}
-                {error && (
-              <span className="inline-flex items-center gap-1.5 rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700" role="alert">
-                <i className="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
-                {error}
-              </span>
-            )}
             {flash && (
                   <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 border border-emerald-300/30 text-emerald-50 text-xs font-semibold px-3 py-1.5 anim-fade-in">
                     <i className="fa-solid fa-check"></i>{flash}
@@ -155,13 +149,13 @@ export default function SettingsPage() {
 
           {/* ── Branding ─────────────────────────────────────────── */}
           <section className="card overflow-hidden">
-            <header className="px-6 py-4 border-b border-slate-100 flex items-center gap-2.5">
-              <span className="h-8 w-8 rounded-lg flex items-center justify-center text-white shadow bg-violet-500">
+            <header className="px-6 py-4 border-b border-hair flex items-center gap-2.5">
+              <span className="h-8 w-8 rounded-lg flex items-center justify-center text-white shadow bg-[var(--brand-secondary)]">
                 <i className="fa-solid fa-palette text-sm"></i>
               </span>
               <div className="flex-1">
-                <h2 className="text-base font-bold text-slate-900">Branding</h2>
-                <p className="text-xs text-slate-500">Logo, watermark and brand colors.</p>
+                <h2 className="text-base font-semibold text-primary">Branding</h2>
+                <p className="text-xs text-muted">Logo, watermark and brand colors.</p>
               </div>
             </header>
 
@@ -173,16 +167,16 @@ export default function SettingsPage() {
                   <img
                     src={s.logo_url}
                     alt="logo"
-                    className="h-20 w-20 rounded-2xl border border-slate-200 object-contain p-1.5 bg-slate-50 shadow-sm"
+                    className="h-20 w-20 rounded-lg border border-hair object-contain p-1.5 bg-paper shadow-sm"
                   />
                 ) : (
-                  <div className="h-20 w-20 rounded-2xl border-2 border-dashed border-slate-300 flex items-center justify-center text-slate-300 bg-slate-50">
+                  <div className="h-20 w-20 rounded-lg border-2 border-dashed border-hair flex items-center justify-center text-muted bg-paper">
                     <i className="fa-solid fa-image text-2xl"></i>
                   </div>
                 )}
                 <div className="flex-1 space-y-3">
                   <label className="block">
-                    <span className="mb-1.5 block text-sm font-semibold text-slate-700">App name</span>
+                    <span className="mb-1.5 block text-sm font-semibold text-primary">App name</span>
                     <input
                       className="input-base"
                       value={s.app_name}
@@ -213,16 +207,16 @@ export default function SettingsPage() {
                         e.target.value = "";
                       }}
                     />
-                    <i className="fa-solid fa-cloud-arrow-up text-violet-500"></i>
-                    <span className="text-sm font-semibold text-slate-700">
+                    <i className="fa-solid fa-cloud-arrow-up text-[var(--brand-secondary)]"></i>
+                    <span className="text-sm font-semibold text-primary">
                       {dragLogo ? "Drop to upload" : "Upload logo (drag or click)"}
                     </span>
-                    <span className="text-xs text-slate-500">PNG, JPG or SVG · max 1.5 MB</span>
+                    <span className="text-xs text-muted">PNG, JPG or SVG · max 1.5 MB</span>
                   </div>
                   {s.logo_url && (
                     <button
                       onClick={() => set("logo_url", defaults.logo_url)}
-                      className="text-xs font-semibold text-slate-500 hover:text-red-600 transition"
+                      className="text-xs font-semibold text-muted hover:text-[var(--danger)] transition"
                     >
                       <i className="fa-solid fa-rotate-left mr-1"></i> Reset to default
                     </button>
@@ -232,8 +226,8 @@ export default function SettingsPage() {
 
               {/* Logo URL */}
               <label className="block">
-                <span className="mb-1.5 block text-sm font-semibold text-slate-700">
-                  Logo URL <span className="text-slate-400 font-normal">(or upload above)</span>
+                <span className="mb-1.5 block text-sm font-semibold text-primary">
+                  Logo URL <span className="text-muted font-normal">(or upload above)</span>
                 </span>
                 <input
                   className="input-base font-mono text-xs"
@@ -242,31 +236,31 @@ export default function SettingsPage() {
                   disabled={s.logo_url.startsWith("data:")}
                   placeholder="/logo.svg or https://…"
                 />
-                <span className="mt-1.5 block text-xs text-slate-400">
-                  <i className="fa-solid fa-circle-info text-slate-400 mr-1"></i>
+                <span className="mt-1.5 block text-xs text-muted">
+                  <i className="fa-solid fa-circle-info text-muted mr-1"></i>
                   This logo also appears as the header on every exported document.
                 </span>
               </label>
 
               {/* Watermark */}
-              <div className="border-t border-slate-100 pt-6">
+              <div className="border-t border-hair pt-6">
                 <div className="flex items-start gap-5">
                   {s.watermark_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={s.watermark_url}
                       alt="watermark"
-                      className="h-20 w-20 rounded-2xl border border-slate-200 object-contain p-1.5 bg-slate-50 shadow-sm"
+                      className="h-20 w-20 rounded-lg border border-hair object-contain p-1.5 bg-paper shadow-sm"
                     />
                   ) : (
-                    <div className="h-20 w-20 rounded-2xl border-2 border-dashed border-slate-300 flex items-center justify-center text-slate-300 bg-slate-50">
+                    <div className="h-20 w-20 rounded-lg border-2 border-dashed border-hair flex items-center justify-center text-muted bg-paper">
                       <i className="fa-solid fa-stamp text-2xl"></i>
                     </div>
                   )}
                   <div className="flex-1 space-y-3">
                     <div>
-                      <span className="block text-sm font-semibold text-slate-700">Document backside watermark</span>
-                      <span className="block text-xs text-slate-500">
+                      <span className="block text-sm font-semibold text-primary">Document backside watermark</span>
+                      <span className="block text-xs text-muted">
                         Faint image floated behind every page of exported documents. Leave empty to use the bundled brand watermark.
                       </span>
                     </div>
@@ -293,16 +287,16 @@ export default function SettingsPage() {
                           e.target.value = "";
                         }}
                       />
-                      <i className="fa-solid fa-cloud-arrow-up text-violet-500"></i>
-                      <span className="text-sm font-semibold text-slate-700">
+                      <i className="fa-solid fa-cloud-arrow-up text-[var(--brand-secondary)]"></i>
+                      <span className="text-sm font-semibold text-primary">
                         {dragWm ? "Drop to upload" : "Upload watermark (drag or click)"}
                       </span>
-                      <span className="text-xs text-slate-500">PNG, JPG or SVG · max 1.5 MB</span>
+                      <span className="text-xs text-muted">PNG, JPG or SVG · max 1.5 MB</span>
                     </div>
                     {s.watermark_url && (
                       <button
                         onClick={() => set("watermark_url", "")}
-                        className="text-xs font-semibold text-slate-500 hover:text-red-600 transition"
+                        className="text-xs font-semibold text-muted hover:text-[var(--danger)] transition"
                       >
                         <i className="fa-solid fa-xmark mr-1"></i> Remove watermark
                       </button>
@@ -312,8 +306,8 @@ export default function SettingsPage() {
               </div>
 
               {/* Presets */}
-              <div className="border-t border-slate-100 pt-6">
-                <span className="mb-2 block text-sm font-semibold text-slate-700">Color presets</span>
+              <div className="border-t border-hair pt-6">
+                <span className="mb-2 block text-sm font-semibold text-primary">Color presets</span>
                 <div className="flex flex-wrap gap-2">
                   {PRESETS.map((p) => {
                     const active =
@@ -330,8 +324,8 @@ export default function SettingsPage() {
                         }}
                         className={`flex items-center gap-2 rounded-full border pl-1.5 pr-3 py-1.5 text-xs font-semibold transition ${
                           active
-                            ? "border-violet-500 bg-violet-50 text-violet-700 shadow-sm"
-                            : "border-slate-200 bg-white text-slate-600 hover:border-violet-300"
+                            ? "border-[var(--brand-secondary)] bg-[var(--brand-secondary)]/5 text-[var(--brand-secondary)] shadow-sm"
+                            : "border-hair bg-white text-muted hover:border-[var(--brand-secondary)]/50"
                         }`}
                       >
                         <span className="flex">
@@ -349,7 +343,7 @@ export default function SettingsPage() {
                           />
                         </span>
                         {p.name}
-                        {active && <i className="fa-solid fa-check text-violet-600 text-[10px]"></i>}
+                        {active && <i className="fa-solid fa-check text-[var(--brand-secondary)] text-[10px]"></i>}
                       </button>
                     );
                   })}
@@ -364,7 +358,7 @@ export default function SettingsPage() {
                   ["brand_accent",    "Accent",    "fa-circle-dot"],
                 ] as const).map(([key, label, icon]) => (
                   <label key={key} className="block">
-                    <span className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-slate-700">
+                    <span className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-primary">
                       <i className={`fa-solid ${icon} text-[10px]`} style={{ color: s[key] }}></i>
                       {label}
                     </span>
@@ -373,7 +367,7 @@ export default function SettingsPage() {
                         type="color"
                         value={s[key]}
                         onChange={(e) => set(key, e.target.value)}
-                        className="h-10 w-12 rounded-lg border border-slate-200 cursor-pointer bg-white p-0.5"
+                        className="h-10 w-12 rounded-lg border border-hair cursor-pointer bg-white p-0.5"
                       />
                       <input
                         value={s[key]}
@@ -447,17 +441,17 @@ export default function SettingsPage() {
 
           {/* ── SOW format ───────────────────────────────────────── */}
           <section className="card overflow-hidden">
-            <header className="px-6 py-4 border-b border-slate-100 flex items-center gap-2.5">
+            <header className="px-6 py-4 border-b border-hair flex items-center gap-2.5">
               <span className="h-8 w-8 rounded-lg flex items-center justify-center text-white shadow bg-emerald-500">
                 <i className="fa-solid fa-file-code text-sm"></i>
               </span>
               <div className="flex-1">
-                <h2 className="text-base font-bold text-slate-900">SOW format template</h2>
-                <p className="text-xs text-slate-500">Markdown structure for generated SOWs.</p>
+                <h2 className="text-base font-semibold text-primary">SOW format template</h2>
+                <p className="text-xs text-muted">Markdown structure for generated SOWs.</p>
               </div>
               <button
                 onClick={() => set("sow_format", defaults.sow_format)}
-                className="text-xs font-semibold text-slate-500 hover:text-violet-700 transition"
+                className="text-xs font-semibold text-muted hover:text-[var(--brand-secondary)] transition"
               >
                 <i className="fa-solid fa-rotate-left mr-1"></i> Reset
               </button>
@@ -477,7 +471,7 @@ export default function SettingsPage() {
             <button
               onClick={save}
               disabled={saving}
-              className="brand-btn rounded-xl px-6 py-3 text-sm font-bold flex-1 sm:flex-none"
+              className="brand-btn rounded-lg px-6 py-3 text-sm font-semibold flex-1 sm:flex-none"
             >
               {saving ? (
                 <span className="inline-flex items-center gap-2">
@@ -489,8 +483,8 @@ export default function SettingsPage() {
                 </span>
               )}
             </button>
-            <span className="text-xs text-slate-500 flex-1 text-center sm:text-left">
-              <i className="fa-solid fa-circle-info text-slate-400 mr-1"></i>
+            <span className="text-xs text-muted flex-1 text-center sm:text-left">
+              <i className="fa-solid fa-circle-info text-muted mr-1"></i>
               Changes are applied immediately to brand colors.
             </span>
             {flash && (

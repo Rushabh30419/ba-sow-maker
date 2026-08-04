@@ -708,57 +708,57 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
                 <p className="text-sm text-muted mb-6">Download your generated documents as .docx, .pdf or .md files.</p>
                 <div className="space-y-3">
                   <a href={`/api/projects/${id}/export?step=all`}
-                    className={`flex items-center gap-4 rounded-xl border bg-white p-5 hover:shadow-md transition-all ${
-                      generatedCount > 0 ? "border-slate-200 hover:border-violet-300" : "border-slate-100 opacity-50 pointer-events-none"
+                    className={`flex items-center gap-4 rounded-lg border bg-white p-5 hover:shadow-md transition-all ${
+                      generatedCount > 0 ? "border-hair hover:border-[var(--brand-secondary)]/30" : "border-hair opacity-50 pointer-events-none"
                     }`}>
-                    <div className="h-12 w-12 rounded-xl flex items-center justify-center text-white text-lg shadow bg-violet-500">
+                    <div className="h-12 w-12 rounded-lg flex items-center justify-center text-white text-lg shadow bg-violet-500">
                       <i className="fa-solid fa-box-archive"></i>
                     </div>
                     <div className="flex-1">
-                      <h3 className="font-bold text-slate-900">Full Pack (all deliverables)</h3>
-                      <p className="text-xs text-slate-500">All {generatedCount} generated documents in one file</p>
+                      <h3 className="font-semibold text-primary">Full Pack (all deliverables)</h3>
+                      <p className="text-xs text-muted">All {generatedCount} generated documents in one file</p>
                     </div>
-                    <span className="text-sm font-bold text-violet-600"><i className="fa-solid fa-arrow-down mr-1"></i>.docx</span>
+                    <span className="text-sm font-semibold text-[var(--brand-secondary)]"><i className="fa-solid fa-arrow-down mr-1"></i>.docx</span>
                   </a>
                   <a href={`/api/projects/${id}/export?step=all&format=pdf`}
-                    className={`flex items-center gap-4 rounded-xl border bg-white p-5 hover:shadow-md transition-all ${
-                      generatedCount > 0 ? "border-slate-200 hover:border-amber-300" : "border-slate-100 opacity-50 pointer-events-none"
+                    className={`flex items-center gap-4 rounded-lg border bg-white p-5 hover:shadow-md transition-all ${
+                      generatedCount > 0 ? "border-hair hover:border-amber-300" : "border-hair opacity-50 pointer-events-none"
                     }`}>
-                    <div className="h-12 w-12 rounded-xl flex items-center justify-center text-white text-lg shadow bg-red-500">
+                    <div className="h-12 w-12 rounded-lg flex items-center justify-center text-white text-lg shadow bg-red-500">
                       <i className="fa-solid fa-file-pdf"></i>
                     </div>
                     <div className="flex-1">
-                      <h3 className="font-bold text-slate-900">Full Pack (PDF)</h3>
-                      <p className="text-xs text-slate-500">All deliverables in one PDF file</p>
+                      <h3 className="font-semibold text-primary">Full Pack (PDF)</h3>
+                      <p className="text-xs text-muted">All deliverables in one PDF file</p>
                     </div>
-                    <span className="text-sm font-bold text-red-600"><i className="fa-solid fa-arrow-down mr-1"></i>.pdf</span>
+                    <span className="text-sm font-semibold text-[var(--danger)]"><i className="fa-solid fa-arrow-down mr-1"></i>.pdf</span>
                   </a>
                   <a href={`/api/projects/${id}/export?step=all&format=md`}
-                    className={`flex items-center gap-4 rounded-xl border bg-white p-5 hover:shadow-md transition-all ${
-                      generatedCount > 0 ? "border-slate-200 hover:border-emerald-300" : "border-slate-100 opacity-50 pointer-events-none"
+                    className={`flex items-center gap-4 rounded-lg border bg-white p-5 hover:shadow-md transition-all ${
+                      generatedCount > 0 ? "border-hair hover:border-emerald-300" : "border-hair opacity-50 pointer-events-none"
                     }`}>
-                    <div className="h-12 w-12 rounded-xl flex items-center justify-center text-white text-lg shadow bg-emerald-500">
+                    <div className="h-12 w-12 rounded-lg flex items-center justify-center text-white text-lg shadow bg-emerald-500">
                       <i className="fa-solid fa-file-code"></i>
                     </div>
                     <div className="flex-1">
-                      <h3 className="font-bold text-slate-900">Full Pack (Markdown)</h3>
-                      <p className="text-xs text-slate-500">All deliverables as raw markdown</p>
+                      <h3 className="font-semibold text-primary">Full Pack (Markdown)</h3>
+                      <p className="text-xs text-muted">All deliverables as raw markdown</p>
                     </div>
-                    <span className="text-sm font-bold text-emerald-600"><i className="fa-solid fa-arrow-down mr-1"></i>.md</span>
+                    <span className="text-sm font-semibold text-emerald-600"><i className="fa-solid fa-arrow-down mr-1"></i>.md</span>
                   </a>
                   {docTypes.map((dt) => {
                     const done = !!stepMap[dt.key]?.content;
                     return (
                       <div key={dt.key}
-                        className={`flex items-center gap-4 rounded-xl border bg-white p-5 transition-all ${
-                          done ? "border-slate-200 hover:border-violet-300 hover:shadow-md" : "border-slate-100 opacity-50 pointer-events-none"
+                        className={`flex items-center gap-4 rounded-lg border bg-white p-5 transition-all ${
+                          done ? "border-hair hover:border-[var(--brand-secondary)]/30 hover:shadow-md" : "border-hair opacity-50 pointer-events-none"
                         }`}>
                         <div className={`h-10 w-10 rounded-lg flex items-center justify-center text-white shadow fileicon-${dt.key === "questions" ? "md" : dt.key === "milestones" ? "csv" : "docx"}`}>
                           <i className={dt.icon || "fa-solid fa-file"}></i>
                         </div>
                         <div className="flex-1">
-                          <h3 className="font-semibold text-slate-900">{dt.label}</h3>
-                          <p className="text-xs text-slate-500">{done ? `Version ${stepMap[dt.key].version}` : "Not generated yet"}</p>
+                          <h3 className="font-semibold text-primary">{dt.label}</h3>
+                          <p className="text-xs text-muted">{done ? `Version ${stepMap[dt.key].version}` : "Not generated yet"}</p>
                         </div>
                         {done && (
                           <div className="flex gap-2">
@@ -790,14 +790,14 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between mb-4">
                       <div>
-                        <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+                        <h2 className="text-xl font-semibold text-primary flex items-center gap-2">
                           <span className={`h-8 w-8 rounded-lg flex items-center justify-center text-white text-sm shadow fileicon-${activeTab === "questions" ? "md" : activeTab === "milestones" ? "csv" : "docx"}`}>
                             <i className={getTabIcon(activeTab)}></i>
                           </span>
                           {docTypes.find((d) => d.key === activeTab)?.label || activeTab}
                         </h2>
                         {currentStep && (
-                          <p className="text-xs text-slate-500 mt-1">
+                          <p className="text-xs text-muted mt-1">
                             {selectedVersion ? `Viewing v${selectedVersion}` : `v${currentStep.version}`} · {currentStep.provider}/{currentStep.model}
                           </p>
                         )}
@@ -805,7 +805,7 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
                       {versions.length > 1 && (
                         <button
                           onClick={() => setVersionPanelOpen((v) => !v)}
-                          className="text-xs font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1.5"
+                          className="text-xs font-semibold text-muted hover:text-primary flex items-center gap-1.5"
                         >
                           <i className="fa-solid fa-clock-rotate-left"></i>
                           {versionPanelOpen ? "Hide" : "Show"} versions
@@ -815,22 +815,22 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
 
                     {activeTab === "milestones" && !currentStep?.content && (
                       <div className="card p-4 mb-4">
-                        <p className="text-sm font-bold text-slate-700 mb-2">
-                          <i className="fa-solid fa-sliders mr-1 text-violet-600"></i> How many milestones?
+                        <p className="text-sm font-semibold text-primary mb-2">
+                          <i className="fa-solid fa-sliders mr-1 text-[var(--brand-secondary)]"></i> How many milestones?
                         </p>
                         <div className="flex flex-wrap items-center gap-3">
                           <label className="flex items-center gap-1.5 text-sm cursor-pointer">
-                            <input type="radio" name="msmode" checked={msMode === "auto"} onChange={() => setMsMode("auto")} className="accent-violet-600" />
+                            <input type="radio" name="msmode" checked={msMode === "auto"} onChange={() => setMsMode("auto")} className="accent-[var(--brand-secondary)]" />
                             Auto
                           </label>
                           <label className="flex items-center gap-1.5 text-sm cursor-pointer">
-                            <input type="radio" name="msmode" checked={msMode === "fixed"} onChange={() => setMsMode("fixed")} className="accent-violet-600" />
+                            <input type="radio" name="msmode" checked={msMode === "fixed"} onChange={() => setMsMode("fixed")} className="accent-[var(--brand-secondary)]" />
                             Specify
                           </label>
                           <input
                             type="number" min={1} max={20} value={msNum} disabled={msMode !== "fixed"}
                             onChange={(e) => setMsNum(Math.max(1, Math.min(20, Number(e.target.value) || 1)))}
-                            className="w-16 input-base disabled:bg-slate-100 disabled:text-slate-400"
+                            className="w-16 input-base disabled:bg-paper disabled:text-muted"
                           />
                         </div>
                       </div>
@@ -839,16 +839,16 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
                     <div className="card overflow-hidden">
                       {!currentStep?.content ? (
                         <div className="p-12 text-center">
-                          <div className="mx-auto h-16 w-16 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-300 text-3xl mb-4">
+                          <div className="mx-auto h-16 w-16 rounded-lg bg-paper flex items-center justify-center text-muted text-3xl mb-4">
                             <i className={getTabIcon(activeTab)}></i>
                           </div>
-                          <p className="text-lg font-semibold text-slate-700 mb-2">Not generated yet</p>
-                          <p className="text-sm text-slate-500 mb-5">Click below to generate this deliverable</p>
+                          <p className="text-lg font-semibold text-primary mb-2">Not generated yet</p>
+                          <p className="text-sm text-muted mb-5">Click below to generate this deliverable</p>
                           <div className="mx-auto mb-5 max-w-lg text-left">
-                            <label className="mb-1.5 block text-xs font-bold text-slate-600">
-                              <i className="fa-solid fa-bullseye mr-1 text-violet-600"></i>
+                            <label className="mb-1.5 block text-xs font-semibold text-primary">
+                              <i className="fa-solid fa-bullseye mr-1 text-[var(--brand-secondary)]"></i>
                               Any additional requirements or specific details to focus on?
-                              <span className="ml-1 font-normal text-slate-400">(optional)</span>
+                              <span className="ml-1 font-normal text-muted">(optional)</span>
                             </label>
                             <textarea
                               className="h-24 w-full resize-none input-base"
@@ -860,7 +860,7 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
                           <button
                             onClick={() => generate(false)}
                             disabled={busy}
-                            className="brand-btn rounded-xl px-8 py-3 text-sm font-bold disabled:opacity-50"
+                            className="brand-btn rounded-lg px-8 py-3 text-sm font-semibold disabled:opacity-50"
                           >
                             {busy ? (
                               <span className="inline-flex items-center gap-2"><SpinnerInline /> Generating...</span>
@@ -872,20 +872,20 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
                       ) : (
                         <div className="p-5">
                           <div className="flex flex-wrap gap-2 mb-4">
-                            <button onClick={copyRaw} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition">
+                            <button onClick={copyRaw} className="rounded-lg border border-hair px-3 py-1.5 text-xs font-medium text-primary hover:bg-paper transition">
                               <i className="fa-regular fa-copy mr-1"></i> Copy
                             </button>
-                            <a href={`/api/projects/${id}/export?step=${activeTab}`} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition">
+                            <a href={`/api/projects/${id}/export?step=${activeTab}`} className="rounded-lg border border-hair px-3 py-1.5 text-xs font-medium text-primary hover:bg-paper transition">
                               <i className="fa-solid fa-file-word mr-1 text-blue-500"></i> .docx
                             </a>
-                            <a href={`/api/projects/${id}/export?step=${activeTab}&format=md`} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition">
+                            <a href={`/api/projects/${id}/export?step=${activeTab}&format=md`} className="rounded-lg border border-hair px-3 py-1.5 text-xs font-medium text-primary hover:bg-paper transition">
                               <i className="fa-solid fa-file-code mr-1 text-emerald-500"></i> .md
                             </a>
-                            <a href={`/api/projects/${id}/export?step=${activeTab}&format=pdf`} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition">
+                            <a href={`/api/projects/${id}/export?step=${activeTab}&format=pdf`} className="rounded-lg border border-hair px-3 py-1.5 text-xs font-medium text-primary hover:bg-paper transition">
                               <i className="fa-solid fa-file-pdf mr-1 text-red-500"></i> .pdf
                             </a>
                             <button onClick={() => generate(false, "regenerate")} disabled={busy}
-                              className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition disabled:opacity-50">
+                              className="rounded-lg border border-hair px-3 py-1.5 text-xs font-medium text-primary hover:bg-paper transition disabled:opacity-50">
                               {busyAction === "regenerate" ? (
                                 <span className="inline-flex items-center gap-1.5"><SpinnerInline /> Regenerating...</span>
                               ) : (
@@ -895,25 +895,25 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
                             {copied && <span className="self-center text-xs text-emerald-600 font-medium anim-fade-in">{copied}</span>}
                           </div>
 
-                          <div className="relative rounded-lg border border-slate-100 bg-slate-50 p-5 min-h-[200px]">
+                          <div className="relative rounded-lg border border-hair bg-paper p-5 min-h-[200px]">
                             {(busyAction === "regenerate" || busyAction === "update") && !isStreaming && (
                               <div className="absolute inset-0 z-10 flex items-center justify-center rounded-lg bg-white/70 backdrop-blur-sm anim-fade-in">
                                 <div className="flex flex-col items-center gap-3 text-center">
                                   <div className="spinner-lg"></div>
-                                  <p className="text-sm font-semibold text-violet-700">Preparing...</p>
+                                  <p className="text-sm font-semibold text-[var(--brand-secondary)]">Preparing...</p>
                                 </div>
                               </div>
                             )}
                             {isStreaming && streamingText ? (
                               <div>
-                                <p className="text-xs font-bold text-violet-600 mb-3 flex items-center gap-1.5">
+                                <p className="text-xs font-semibold text-[var(--brand-secondary)] mb-3 flex items-center gap-1.5">
                                   <i className="fa-solid fa-spinner fa-spin"></i> Generating...
                                 </p>
                                 {activeTab === "questions" ? <QuestionsView content={streamingText} /> : <Markdown text={streamingText} />}
                               </div>
                             ) : selectedVersion !== null && versions.length > 0 ? (
                               <div>
-                                <p className="text-xs font-bold text-violet-600 mb-3">Viewing v{selectedVersion}</p>
+                                <p className="text-xs font-semibold text-[var(--brand-secondary)] mb-3">Viewing v{selectedVersion}</p>
                                 {activeTab === "questions" ? (
                                   <QuestionsView content={versions.find((v) => v.version === selectedVersion)?.content || ""} />
                                 ) : (
@@ -928,7 +928,7 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
                           </div>
 
                           {/* Update panel — amber alert */}
-                          <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4">
+                          <div className="mt-5 rounded-lg border border-amber-200 bg-amber-50 p-4">
                             <h3 className="text-sm font-bold text-amber-800 mb-1 flex items-center gap-1.5">
                               <i className="fa-solid fa-triangle-exclamation"></i> Update this step
                             </h3>
@@ -958,10 +958,10 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
 
                   {/* Version history side panel — slides in */}
                   {currentStep?.content && versions.length > 1 && versionPanelOpen && (
-                    <aside className="w-72 shrink-0 rounded-xl border border-slate-200 bg-white p-4 anim-slide-right">
+                    <aside className="w-72 shrink-0 rounded-lg border border-hair bg-white p-4 anim-slide-right">
                       <div className="flex items-center justify-between mb-3">
-                        <h3 className="text-sm font-bold text-slate-700 flex items-center gap-1.5">
-                          <i className="fa-solid fa-clock-rotate-left text-violet-600"></i> Version history
+                        <h3 className="text-sm font-semibold text-primary flex items-center gap-1.5">
+                          <i className="fa-solid fa-clock-rotate-left text-[var(--brand-secondary)]"></i> Version history
                         </h3>
                         <span className="badge badge-violet">{versions.length}</span>
                       </div>
@@ -970,15 +970,15 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
                           onClick={() => setSelectedVersion(null)}
                           className={`w-full text-left rounded-lg px-3 py-2 text-sm transition border ${
                             selectedVersion === null
-                              ? "bg-violet-50 border-violet-200"
-                              : "border-transparent hover:bg-slate-50"
+                              ? "bg-[var(--brand-secondary)]/5 border-[var(--brand-secondary)]/30"
+                              : "border-transparent hover:bg-paper"
                           }`}
                         >
                           <div className="flex items-center justify-between">
-                            <span className="font-bold text-violet-700">v{currentStep.version}</span>
+                            <span className="font-semibold text-[var(--brand-secondary)]">v{currentStep.version}</span>
                             <span className="badge badge-emerald">Current</span>
                           </div>
-                          <p className="text-xs text-slate-500 mt-0.5 truncate">Latest generated</p>
+                          <p className="text-xs text-muted mt-0.5 truncate">Latest generated</p>
                         </button>
                         {versions
                           .filter((v) => v.version !== currentStep.version)
@@ -988,17 +988,17 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
                               onClick={() => setSelectedVersion(v.version)}
                               className={`w-full text-left rounded-lg px-3 py-2 transition border ${
                                 selectedVersion === v.version
-                                  ? "bg-violet-50 border-violet-200"
-                                  : "border-transparent hover:bg-slate-50"
+                                  ? "bg-[var(--brand-secondary)]/5 border-[var(--brand-secondary)]/30"
+                                  : "border-transparent hover:bg-paper"
                               }`}
                             >
                               <div className="flex items-center justify-between">
-                                <span className="font-bold text-slate-600 text-sm">v{v.version}</span>
-                                <span className="text-[10px] text-slate-400">
+                                <span className="font-semibold text-primary text-sm">v{v.version}</span>
+                                <span className="text-[10px] text-muted">
                                   {new Date(v.createdAt).toLocaleDateString()}
                                 </span>
                               </div>
-                              <p className="text-xs text-slate-500 truncate mt-0.5">
+                              <p className="text-xs text-muted truncate mt-0.5">
                                 {v.updateNote || "Initial generation"}
                               </p>
                             </button>
@@ -1007,7 +1007,7 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
                       {selectedVersion !== null && (
                         <button
                           onClick={() => setSelectedVersion(null)}
-                          className="mt-3 w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                          className="mt-3 w-full rounded-lg border border-hair px-3 py-1.5 text-xs font-medium text-primary hover:bg-paper"
                         >
                           <i className="fa-solid fa-arrow-left mr-1"></i> Back to current
                         </button>

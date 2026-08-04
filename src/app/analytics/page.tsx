@@ -53,14 +53,14 @@ function BreakdownTable({ title, rows }: { title: string; rows: Breakdown[] }) {
 
   return (
     <section className="card p-5">
-      <h2 className="mb-3 text-sm font-bold text-slate-900">{title}</h2>
+      <h2 className="mb-3 text-sm font-semibold text-primary">{title}</h2>
       {rows.length === 0 ? (
-        <p className="text-sm text-slate-500">Nothing in this range.</p>
+        <p className="text-sm text-muted">Nothing in this range.</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-left text-[11px] uppercase tracking-wide text-slate-500">
+              <tr className="text-left text-[11px] uppercase tracking-wide text-muted">
                 <th className="pb-2 font-semibold">Name</th>
                 <th className="pb-2 text-right font-semibold">Calls</th>
                 <th className="pb-2 text-right font-semibold">Tokens</th>
@@ -69,22 +69,22 @@ function BreakdownTable({ title, rows }: { title: string; rows: Breakdown[] }) {
             </thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.key || r.label} className="border-t border-slate-100">
-                  <td className="max-w-[240px] truncate py-2 font-medium text-slate-800">
+                <tr key={r.key || r.label} className="border-t border-hair">
+                  <td className="max-w-[240px] truncate py-2 font-medium text-primary">
                     <span className="relative block">
                       <span
                         aria-hidden
-                        className="absolute inset-y-0 left-0 -z-10 rounded bg-violet-100"
+                        className="absolute inset-y-0 left-0 -z-10 rounded bg-[var(--brand-secondary)]/10"
                         style={{ width: max > 0 ? `${(r.costUsd / max) * 100}%` : 0 }}
                       />
                       {r.label}
                     </span>
                   </td>
-                  <td className="py-2 text-right tabular-nums text-slate-600">{r.calls}</td>
-                  <td className="py-2 text-right tabular-nums text-slate-600">
+                  <td className="py-2 text-right tabular-nums text-muted">{r.calls}</td>
+                  <td className="py-2 text-right tabular-nums text-muted">
                     {compact(r.inputTokens + r.outputTokens)}
                   </td>
-                  <td className="py-2 text-right tabular-nums font-semibold text-slate-900">
+                  <td className="py-2 text-right tabular-nums font-semibold text-primary">
                     {money(r.costUsd)}
                   </td>
                 </tr>
@@ -136,20 +136,20 @@ export default function AnalyticsPage() {
     <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6">
       <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Usage and cost</h1>
-          <p className="text-sm text-slate-500">
+          <h1 className="text-xl font-semibold text-primary">Usage and cost</h1>
+          <p className="text-sm text-muted">
             Provider spend for this workspace, by day, model, call type and project.
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <div className="flex rounded-full border border-slate-200 p-0.5">
+          <div className="flex rounded-full border border-hair p-0.5">
             {RANGES.map((r) => (
               <button
                 key={r.days}
                 onClick={() => setDays(r.days)}
                 aria-pressed={days === r.days}
                 className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                  days === r.days ? "bg-violet-600 text-white" : "text-slate-600 hover:bg-slate-100"
+                  days === r.days ? "bg-[var(--brand-primary)] text-white" : "text-muted hover:bg-paper"
                 }`}
               >
                 {r.label}
@@ -158,7 +158,7 @@ export default function AnalyticsPage() {
           </div>
           <a
             href={`/api/analytics/usage?format=csv&from=${encodeURIComponent(isoDaysAgo(days))}`}
-            className="rounded-full border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="rounded-full border border-hair px-3 py-1.5 text-xs font-semibold text-primary hover:bg-paper"
           >
             <i className="fa-solid fa-download mr-1.5 text-[11px]" />
             CSV
@@ -166,12 +166,12 @@ export default function AnalyticsPage() {
         </div>
       </header>
 
-      {loading && <p className="text-sm text-slate-500">Loading...</p>}
+      {loading && <p className="text-sm text-muted">Loading...</p>}
 
       {error && !loading && (
         <div className="card p-6 text-center">
-          <p className="text-sm font-semibold text-slate-800">{error}</p>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="text-sm font-semibold text-primary">{error}</p>
+          <p className="mt-1 text-sm text-muted">
             Seeing cost figures needs the usage.read capability, which owners,
             admins and managers have.
           </p>
@@ -188,10 +188,10 @@ export default function AnalyticsPage() {
               { label: "Output tokens", value: compact(report.totals.outputTokens) },
             ].map((t) => (
               <div key={t.label} className="card p-4">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">
                   {t.label}
                 </p>
-                <p className="mt-1 text-xl font-bold tabular-nums text-slate-900">{t.value}</p>
+                <p className="mt-1 text-xl font-semibold tabular-nums text-primary">{t.value}</p>
               </div>
             ))}
           </section>

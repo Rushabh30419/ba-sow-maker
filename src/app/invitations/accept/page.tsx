@@ -55,13 +55,13 @@ function AcceptInvitation() {
             state === "done"
               ? "fa-solid fa-circle-check mb-4 text-3xl text-emerald-500"
               : state === "error"
-                ? "fa-solid fa-circle-exclamation mb-4 text-3xl text-red-500"
-                : "fa-solid fa-spinner fa-spin mb-4 text-3xl text-violet-500"
+                ? "fa-solid fa-circle-exclamation mb-4 text-3xl text-[var(--danger)]"
+                : "fa-solid fa-spinner fa-spin mb-4 text-3xl text-[var(--brand-secondary)]"
           }
         />
-        <p className="text-sm font-semibold text-slate-800">{message}</p>
+        <p className="text-sm font-semibold text-primary">{message}</p>
         {state === "error" && (
-          <Link href="/projects" className="mt-5 inline-block text-sm text-violet-600 hover:underline">
+          <Link href="/projects" className="mt-5 inline-block text-sm text-[var(--brand-secondary)] hover:underline">
             Go to your projects
           </Link>
         )}

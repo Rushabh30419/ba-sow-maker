@@ -105,8 +105,8 @@ export default function WorkspacePage() {
   if (!ws) {
     return (
       <main className="mx-auto w-full max-w-3xl px-4 py-16 text-center">
-        <p className="text-sm text-red-600">{error || "Workspace not found."}</p>
-        <Link href="/organizations" className="mt-4 inline-block text-sm text-violet-600 hover:underline">
+        <p className="text-sm text-[var(--danger)]">{error || "Workspace not found."}</p>
+        <Link href="/organizations" className="mt-4 inline-block text-sm text-[var(--brand-secondary)] hover:underline">
           Back to organizations
         </Link>
       </main>
@@ -118,15 +118,15 @@ export default function WorkspacePage() {
       <main className="mx-auto w-full max-w-5xl px-4 py-10">
         <Link
           href={`/organizations/${ws.orgId}`}
-          className="text-xs text-slate-500 hover:text-slate-800"
+          className="text-xs text-muted hover:text-primary"
         >
           <i className="fa-solid fa-arrow-left mr-1" /> {ws.organization.name}
         </Link>
 
         <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900">{ws.name}</h1>
-            <p className="mt-1 text-sm text-slate-500">
+            <h1 className="text-2xl font-semibold text-primary">{ws.name}</h1>
+            <p className="mt-1 text-sm text-muted">
               {ws._count.projects} {ws._count.projects === 1 ? "project" : "projects"} &middot;{" "}
               {ws._count.documents} {ws._count.documents === 1 ? "document" : "documents"} &middot;{" "}
               {ws._count.memberships} {ws._count.memberships === 1 ? "member" : "members"}
@@ -140,12 +140,12 @@ export default function WorkspacePage() {
         </div>
 
         {error && (
-          <div role="alert" className="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <div role="alert" className="mt-6 rounded-lg border border-[var(--danger)]/30 bg-[var(--danger)]/5 px-4 py-3 text-sm text-[var(--danger)]">
             {error}
           </div>
         )}
         {notice && (
-          <div className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+          <div className="mt-6 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
             {notice}
           </div>
         )}
@@ -153,7 +153,7 @@ export default function WorkspacePage() {
         {/* ── Settings ───────────────────────────────────────────────── */}
         {canManage && (
           <section className="mt-8">
-            <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Settings</h2>
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Settings</h2>
             <form
               className="card mt-3 flex flex-wrap items-end gap-3 p-5"
               onSubmit={(e) => {
@@ -170,7 +170,7 @@ export default function WorkspacePage() {
               }}
             >
               <label className="min-w-[240px] flex-1">
-                <span className="text-xs font-semibold text-slate-700">Name</span>
+                <span className="text-xs font-semibold text-primary">Name</span>
                 <input
                   required
                   maxLength={200}
@@ -182,7 +182,7 @@ export default function WorkspacePage() {
               <button
                 type="submit"
                 disabled={busy || name.trim() === ws.name}
-                className="brand-btn rounded-xl px-4 py-2 text-sm font-bold"
+                className="brand-btn rounded-lg px-4 py-2 text-sm font-semibold"
               >
                 Save
               </button>
@@ -195,7 +195,7 @@ export default function WorkspacePage() {
 
         {/* ── Members ────────────────────────────────────────────────── */}
         <section className="mt-8">
-          <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">
             Members ({members.length})
           </h2>
 
@@ -244,19 +244,19 @@ export default function WorkspacePage() {
               <button
                 type="submit"
                 disabled={busy || !addUserId}
-                className="brand-btn rounded-xl px-4 py-2 text-sm font-bold"
+                className="brand-btn rounded-lg px-4 py-2 text-sm font-semibold"
               >
                 Add
               </button>
             </form>
           )}
 
-          <div className="card mt-3 divide-y divide-slate-100">
+          <div className="card mt-3 divide-y divide-hair">
             {members.map((m) => (
               <div key={m.userId} className="flex flex-wrap items-center justify-between gap-3 p-4">
                 <div className="min-w-0">
-                  <div className="truncate font-semibold text-slate-900">{m.name || m.email}</div>
-                  <div className="truncate text-xs text-slate-500">{m.email}</div>
+                  <div className="truncate font-semibold text-primary">{m.name || m.email}</div>
+                  <div className="truncate text-xs text-muted">{m.email}</div>
                 </div>
                 <div className="flex items-center gap-2">
                   {canManage ? (
@@ -298,7 +298,7 @@ export default function WorkspacePage() {
                           "Member removed."
                         )
                       }
-                      className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50"
+                      className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[var(--danger)] hover:bg-[var(--danger)]/5"
                       aria-label={`Remove ${m.email} from this workspace`}
                     >
                       Remove
@@ -309,7 +309,7 @@ export default function WorkspacePage() {
             ))}
 
             {members.length === 0 && (
-              <div className="p-8 text-center text-sm text-slate-500">
+              <div className="p-8 text-center text-sm text-muted">
                 Nobody has been added to this workspace yet.
               </div>
             )}
@@ -319,8 +319,8 @@ export default function WorkspacePage() {
         {/* ── Danger zone ────────────────────────────────────────────── */}
         {ORG_MANAGE.includes(ws.access.orgRole) && (
           <section className="mt-10">
-            <h2 className="text-sm font-bold uppercase tracking-wide text-red-500">Danger zone</h2>
-            <div className="mt-3 rounded-xl border border-red-200 bg-red-50 p-5">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--danger)]">Danger zone</h2>
+            <div className="mt-3 rounded-lg border border-[var(--danger)]/30 bg-[var(--danger)]/5 p-5">
               <p className="text-sm text-red-800">
                 Deleting this workspace permanently removes its {ws._count.projects}{" "}
                 {ws._count.projects === 1 ? "project" : "projects"} and every document and chat
@@ -335,7 +335,7 @@ export default function WorkspacePage() {
                   );
                   if (ok) router.push(`/organizations/${ws.orgId}`);
                 }}
-                className="mt-3 rounded-xl bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-700"
+                className="mt-3 rounded-lg bg-[var(--danger)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
               >
                 Delete workspace
               </button>

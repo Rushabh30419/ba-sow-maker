@@ -232,7 +232,7 @@ export default function BillingPage({ params }: { params: { orgId: string } }) {
                   monthlyCostLimitUsd: limitInput.trim() === "" ? null : Number(limitInput),
                 })
               }
-              className="brand-btn rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+              className="brand-btn rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
             >
               Save
             </button>
@@ -240,10 +240,10 @@ export default function BillingPage({ params }: { params: { orgId: string } }) {
         </div>
 
         <div>
-          <label htmlFor="billingEmail" className="block text-sm font-bold text-slate-900">
+          <label htmlFor="billingEmail" className="block text-sm font-semibold text-primary">
             Billing email
           </label>
-          <p className="mb-2 text-xs text-slate-500">
+          <p className="mb-2 text-xs text-muted">
             Where invoices would go. Often not the same person as the owner.
           </p>
           <div className="flex gap-2">
@@ -258,7 +258,7 @@ export default function BillingPage({ params }: { params: { orgId: string } }) {
             <button
               disabled={saving}
               onClick={() => save({ billingEmail: emailInput.trim() || null })}
-              className="brand-btn rounded-xl px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+              className="brand-btn rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
             >
               Save
             </button>
@@ -267,15 +267,15 @@ export default function BillingPage({ params }: { params: { orgId: string } }) {
       </section>
 
       <section className="card p-5">
-        <h2 className="mb-3 text-sm font-bold text-slate-900">By workspace</h2>
+        <h2 className="mb-3 text-sm font-semibold text-primary">By workspace</h2>
         {summary.byWorkspace.length === 0 ? (
-          <p className="text-sm text-slate-500">No spend this month.</p>
+          <p className="text-sm text-muted">No spend this month.</p>
         ) : (
-          <ul className="divide-y divide-slate-100">
+          <ul className="divide-y divide-hair">
             {summary.byWorkspace.map((w) => (
               <li key={w.tenantId} className="flex items-center justify-between py-2">
-                <span className="truncate text-sm text-slate-800">{w.name}</span>
-                <span className="tabular-nums text-sm font-semibold text-slate-900">
+                <span className="truncate text-sm text-primary">{w.name}</span>
+                <span className="tabular-nums text-sm font-semibold text-primary">
                   {money(w.costUsd)}
                 </span>
               </li>
