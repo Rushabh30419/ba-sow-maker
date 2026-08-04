@@ -1,49 +1,38 @@
-import { NextRequest, NextResponse } from "next/server";
+import { route } from "@/lib/api";
 import { prisma, serialize } from "@/lib/prisma";
-import { requireUserId } from "@/lib/auth";
-import { requireAdmin } from "@/lib/admin";
+import { contentDisposition } from "@/lib/export";
+import { resolveRange, usageToCsv, type UsageRow } from "@/lib/analytics";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(req: NextRequest) {
-  let userId: string;
-  try {
-    userId = await requireUserId();
-  } catch {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+// Platform-wide, so it is admin only. Everything a workspace owner needs about
+// their own spend is on /api/analytics/usage, which needs no platform role.
+export const GET = route({ admin: true }, async ({ query }) => {
+  const { from, to } = resolveRange({ from: query.from, to: query.to });
+  const where = {
+    createdAt: { gte: from, lte: to },
+    ...(query.kind ? { kind: query.kind } : {}),
+    ...(query.tenantId ? { tenantId: query.tenantId } : {}),
+  };
 
-  const isAdmin = await requireAdmin(userId);
-  if (!isAdmin) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
-
-  const page = Math.max(1, Number(req.nextUrl.searchParams.get("page")) || 1);
-  const perPage = Math.min(200, Math.max(1, Number(req.nextUrl.searchParams.get("perPage")) || 100));
-  const kind = req.nextUrl.searchParams.get("kind") || undefined;
-  const format = req.nextUrl.searchParams.get("format");
-
-  const where = kind ? { kind } : {};
-
-  if (format === "csv") {
-    const rows = await prisma.generationUsage.findMany({
+  if (query.format === "csv") {
+    const rows = (await prisma.generationUsage.findMany({
       where,
       orderBy: { createdAt: "desc" },
-      take: 10000,
-    });
+      take: 50_000,
+    })) as unknown as UsageRow[];
 
-    const header = "id,user_id,project_id,step_key,kind,provider,model,input_tokens,output_tokens,cost_usd,duration_ms,created_at";
-    const lines = rows.map((r) =>
-      `${r.id},${r.userId},${r.projectId || ""},${r.stepKey || ""},${r.kind},${r.provider},${r.model},${r.inputTokens},${r.outputTokens},${r.costUsd},${r.durationMs || ""},${r.createdAt.toISOString()}`
-    );
-
-    return new Response([header, ...lines].join("\n"), {
+    const filename = `platform-usage-${new Date().toISOString().slice(0, 10)}.csv`;
+    return new Response(usageToCsv(rows), {
       headers: {
-        "Content-Type": "text/csv",
-        "Content-Disposition": "attachment; filename=usage.csv",
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": contentDisposition(filename),
       },
     });
   }
+
+  const page = Math.max(1, Number(query.page) || 1);
+  const perPage = Math.min(200, Math.max(1, Number(query.perPage) || 100));
 
   const [usage, total] = await Promise.all([
     prisma.generationUsage.findMany({
@@ -55,9 +44,5 @@ export async function GET(req: NextRequest) {
     prisma.generationUsage.count({ where }),
   ]);
 
-  return NextResponse.json({
-    ok: true,
-    data: serialize(usage),
-    meta: { page, perPage, total },
-  });
-}
+  return { ok: true, data: serialize(usage), meta: { page, perPage, total } };
+});

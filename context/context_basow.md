@@ -651,3 +651,35 @@ mail transport in the app yet, and invitations have the same gap.
 Module 18 — Analytics.
 
 TASK_COMPLETED
+
+## Task: Module 18 — Analytics
+## Action:
+- Added `src/lib/analytics.ts`: `usageReport` (totals + byDay/byModel/byKind/
+  byProject, all aggregated in the DB), `usageRows`, `resolveRange`, `csvField`,
+  `toCsv`, `usageToCsv`.
+- New route `/api/analytics/usage` (workspace-scoped, `usage.read`, JSON or CSV).
+- Rewrote `/api/admin/usage` onto `route({admin:true})`, sharing the range
+  validation and CSV writer; added date and tenant filters.
+- Added `/analytics` page (totals, daily bar chart, three breakdown tables, CSV
+  download, 403 rendered as an explanation) and a "Usage" nav link.
+- Tests: `analytics.test.ts` (26). 539/539 green, tsc clean, build OK.
+## Result:
+Live-verified on port 3007: empty report returned zeroed totals; after two real
+generations the report showed calls 2, 776 in / 5080 out, $0.011641, one day
+bucket, `zai/glm-4.6`, kind `step`, project named "Analytics verify". CSV carried
+both filename forms. A usage row whose model was `=cmd|'/c calc'!A1,injected`
+exported as `"'=cmd|'/c calc'!A1,injected"` — one inert field. `from=2000-01-01`
+400 (range cap), `from=nonsense` 400, foreign tenantId 403, admin route as a
+non-admin 403. Test data deleted.
+## Decision:
+Fixed a real CSV injection in the admin export: fields were interpolated raw, and
+`project.model` is a free text field that lands in `generation_usage.model`, so a
+model name could both shift every column and execute as a formula on open.
+Deleted projects are labelled rather than dropped, because the spend happened and
+hiding it would make the breakdown disagree with the total. Date range is
+validated and capped at 400 days: these values come from a query string and an
+unparseable date must not silently widen the query to the whole table.
+## Next Step:
+Module 19 — Billing.
+
+TASK_COMPLETED

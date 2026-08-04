@@ -133,6 +133,13 @@ font metrics from files Next.js does not bundle. Exports are audited: it is the
 moment client material leaves the system. See
 [docs/export-engine.md](docs/export-engine.md).
 
+## Analytics
+
+`/analytics` breaks a workspace's provider spend down by day, model, call type
+and project, aggregated in the database and gated on `usage.read`. CSV export
+quotes and formula-guards every field, since a model name is user input. See
+[docs/analytics.md](docs/analytics.md).
+
 ## Notifications
 
 A bell in the navbar polls for in-app notifications: a generation run finished
