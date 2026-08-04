@@ -116,6 +116,14 @@ on the streaming path as well as the buffered one, which needs a sanitiser that
 survives a chunk boundary falling inside `<thi|nk>` or ` |— `. See
 [docs/ai-engine.md](docs/ai-engine.md).
 
+## Background jobs
+
+A full-flow run's state lives in the database, not in a process-local map, so
+"is a run already active for this project" is answered correctly across
+instances and a run whose process died is swept rather than blocking its project
+for ever. Cancellation is written to the row before the local abort is signalled.
+See [docs/background-jobs.md](docs/background-jobs.md).
+
 ## Chat contexts
 
 Named conversations inside a project, each with its own history and documents.

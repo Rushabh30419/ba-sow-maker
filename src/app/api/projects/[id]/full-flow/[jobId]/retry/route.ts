@@ -1,80 +1,49 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
+import { route } from "@/lib/api";
 import { prisma, serialize } from "@/lib/prisma";
-import { requireUserId } from "@/lib/auth";
-import { cancelJob, startFullFlowJob, isJobRunning } from "@/lib/job-runner";
-import { scopeOfProject } from "@/lib/tenancy";
+import { createJob, failedStepKeys, type JobStep } from "@/lib/jobs";
+import { startFullFlowJob } from "@/lib/job-runner";
 import { requireProjectAccess } from "@/lib/project-access";
-import { withApiErrors } from "@/lib/api";
+import { BadRequestError, NotFoundError } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
 
-interface Ctx {
-  params: { id: string; jobId: string };
-}
+type Params = { id: string; jobId: string };
 
-async function handlePOST(_req: NextRequest, { params }: Ctx) {
-  let userId: string;
-  try {
-    userId = await requireUserId();
-  } catch {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
+export const POST = route<Params>({}, async ({ params, userId }) => {
   await requireProjectAccess(userId, params.id, "generation.run");
 
   const job = await prisma.generationJob.findFirst({
     where: { id: params.jobId, projectId: params.id },
   });
-  if (!job) return NextResponse.json({ error: "not found" }, { status: 404 });
-  if (!["completed", "failed"].includes(job.status)) {
-    return NextResponse.json({ error: "Job is still running or queued" }, { status: 400 });
+  if (!job) throw new NotFoundError("Generation run not found.");
+  if (!["completed", "failed", "cancelled"].includes(job.status)) {
+    throw new BadRequestError("That run has not finished yet.");
   }
 
-  if (isJobRunning(params.id)) {
-    return NextResponse.json({ error: "A job is already running for this project" }, { status: 409 });
-  }
+  const failed = failedStepKeys(job.steps);
+  if (failed.length === 0) throw new BadRequestError("That run has no failed steps to retry.");
 
-  const failedSteps = ((job.steps as { key: string; status: string }[]) || [])
-    .filter((s) => s.status === "failed")
-    .map((s) => s.key);
-
-  if (failedSteps.length === 0) {
-    return NextResponse.json({ error: "No failed steps to retry" }, { status: 400 });
-  }
-
-  const retrySteps = ((job.steps as { key: string; status: string }[]) || []).map((s) =>
+  const steps = (job.steps as unknown as JobStep[]).map((s) =>
     s.status === "failed" ? { ...s, status: "queued" as const } : s
   );
 
-  const scope = await scopeOfProject(userId, params.id);
-
-  const newJob = await prisma.generationJob.create({
-    data: {
-      orgId: scope.orgId,
-      tenantId: scope.tenantId,
-      projectId: params.id,
-      userId,
-      status: "queued",
-      steps: retrySteps as any,
-      provider: job.provider,
-      model: job.model,
-      focusNote: job.focusNote,
-    },
+  const retry = await createJob(userId, params.id, {
+    provider: job.provider,
+    model: job.model,
+    focusNote: job.focusNote,
+    steps,
   });
 
-  startFullFlowJob(
-    newJob.id,
+  void startFullFlowJob(
+    retry.id,
     params.id,
     userId,
     job.provider,
     job.model,
     job.focusNote,
-    failedSteps
-  ).catch(() => {});
+    failed
+  );
 
-  return NextResponse.json({ ok: true, data: serialize(newJob) }, { status: 201 });
-}
-
-// Wrapped so a thrown AppError from an authorisation guard becomes its
-// proper status rather than an unhandled 500.
-export const POST = withApiErrors(handlePOST);
+  return NextResponse.json({ ok: true, data: serialize(retry) }, { status: 201 });
+});

@@ -9,6 +9,9 @@ import { recordUsage } from "./usage";
 import { stripHtml } from "./extract";
 import { logger } from "./logger";
 import { BadRequestError, NotFoundError } from "./errors";
+import { PROMPT_LIMITS, truncate, joinWithinBudget } from "./prompt-budget";
+
+export { PROMPT_LIMITS, truncate };
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Context engine.
@@ -22,49 +25,6 @@ import { BadRequestError, NotFoundError } from "./errors";
 //  and optional web research) and every one of them is unbounded in principle,
 //  so the assembly is budgeted rather than concatenated. See buildSystemPrompt.
 // ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * Character budgets for each part of the prompt.
- *
- * These are characters, not tokens, because that is what we can measure without
- * a tokeniser; roughly four characters per token. The total is deliberately well
- * under the smallest context window we support, since the provider charges for
- * every one of these characters on every single message in a conversation.
- */
-export const PROMPT_LIMITS = {
-  brief: 4_000,
-  /** All deliverables together, not each. */
-  deliverables: 24_000,
-  /** Retrieved chunks plus web research together. */
-  reference: 16_000,
-  /** All prior turns together. */
-  history: 16_000,
-  /** Prior turns considered before the character budget is applied. */
-  historyTurns: 12,
-  /**
-   * The leading slice of a message used as the retrieval and web-search query.
-   *
-   * The request schema allows a 100 000 character message and the embeddings
-   * model has a token limit far below that, so embedding the whole message
-   * either errors or, with a local CPU model, takes minutes. A question's
-   * subject is at the front of it.
-   */
-  query: 2_000,
-} as const;
-
-/**
- * Cut a string to a budget on a line boundary and say so.
- *
- * Saying so matters: a model given a silently truncated brief will confidently
- * answer as though it had the whole thing.
- */
-export function truncate(text: string, max: number): string {
-  if (text.length <= max) return text;
-  const cut = text.slice(0, max);
-  const boundary = cut.lastIndexOf("\n");
-  const kept = boundary > max * 0.5 ? cut.slice(0, boundary) : cut;
-  return `${kept}\n\n[... truncated to fit the context window ...]`;
-}
 
 function asPlain(s?: string | null): string {
   if (!s) return "";
@@ -196,15 +156,13 @@ interface PromptSources {
 export function buildSystemPrompt(s: PromptSources): string {
   const brief = truncate(s.brief, PROMPT_LIMITS.brief);
 
-  let remaining = PROMPT_LIMITS.deliverables;
-  const parts: string[] = [];
-  for (const d of s.deliverables) {
-    if (remaining <= 0) break;
-    const header = `### ${d.stepKey.toUpperCase()} (v${d.version})\n`;
-    parts.push(header + truncate(d.content, Math.max(0, remaining - header.length)));
-    remaining -= header.length + d.content.length;
-  }
-  const deliverables = parts.join("\n\n");
+  const deliverables = joinWithinBudget(
+    s.deliverables.map((d) => ({
+      header: `### ${d.stepKey.toUpperCase()} (v${d.version})\n`,
+      body: d.content,
+    })),
+    PROMPT_LIMITS.deliverables
+  );
   const reference = truncate(s.reference, PROMPT_LIMITS.reference);
 
   return `${s.aiInstructions}

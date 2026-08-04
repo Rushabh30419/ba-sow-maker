@@ -372,6 +372,7 @@ model GenerationJob {
   userId    String
   status    String   @default("queued") // queued | running | completed | failed | cancelled
   steps     Json // [{key, status, error?, usageId?, startedAt?, completedAt?}]
+  error     String? // whole-run failure reason; per-step reasons live in steps
   provider  String
   model     String?
   focusNote String?  @map("focus_note")
@@ -385,6 +386,7 @@ model GenerationJob {
 
   @@index([projectId])
   @@index([userId, createdAt])
+  @@index([status, updatedAt])
   @@index([tenantId, createdAt])
   @@index([status, createdAt])
   @@map("generation_jobs")

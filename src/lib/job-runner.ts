@@ -1,4 +1,6 @@
 import { prisma } from "./prisma";
+import { logger } from "./logger";
+import { BadRequestError, ConflictError, NotFoundError } from "./errors";
 import { complete, type ChatMessage } from "./ai";
 import { buildMessagesForStep } from "./prompts";
 import { getUserSettings } from "./settings";
@@ -6,32 +8,16 @@ import { retrieve, formatContext } from "./rag";
 import { recordUsage } from "./usage";
 import { stripHtml } from "./extract";
 import { runWebResearch } from "./websearch";
-
-interface JobStep {
-  key: string;
-  status: "queued" | "running" | "done" | "failed";
-  error?: string;
-  usageId?: string;
-  startedAt?: string;
-  completedAt?: string;
-}
-
-const runningJobs = new Map<string, { projectId: string; ac: AbortController }>();
-const jobMeta = new Map<string, { projectId: string; userId: string }>();
-
-export function isJobRunning(projectId: string): boolean {
-  for (const [, m] of runningJobs) {
-    if (m.projectId === projectId && !m.ac.signal.aborted) return true;
-  }
-  return false;
-}
-
-export function getRunningJobForProject(projectId: string): string | null {
-  for (const [jobId, m] of runningJobs) {
-    if (m.projectId === projectId && !m.ac.signal.aborted) return jobId;
-  }
-  return null;
-}
+import { joinWithinBudget, PROMPT_LIMITS } from "./prompt-budget";
+import {
+  registerRun,
+  unregisterRun,
+  isCancelled,
+  updateJobSteps,
+  finishJob,
+  runningJobFor,
+  type JobStep,
+} from "./jobs";
 
 function asPlain(s?: string | null): string {
   if (!s) return "";
@@ -48,16 +34,14 @@ export async function startFullFlowJob(
   selectedTypes?: string[],
   useWebSearch = false
 ): Promise<void> {
-  const ac = new AbortController();
-  runningJobs.set(jobId, { projectId, ac });
-  jobMeta.set(jobId, { projectId, userId });
+  const ac = registerRun(jobId);
 
   try {
     // Authorisation happened at the route boundary, which required
     // generation.run for this project. Re-filtering by userId here would break
     // the run for any workspace colleague who is not the project's creator.
     const project = await prisma.project.findUnique({ where: { id: projectId } });
-    if (!project) throw new Error("Project not found");
+    if (!project) throw new NotFoundError("Project not found.");
 
     let docTypes = await prisma.documentType.findMany({
       where: { enabled: true, includeInFullFlow: true },
@@ -74,7 +58,7 @@ export async function startFullFlowJob(
     let ragContext = "";
     let webContext = "";
     try {
-      const query = `${project.name}\n${requirementsText}`.slice(0, 2000);
+      const query = `${project.name}\n${requirementsText}`.slice(0, PROMPT_LIMITS.query);
       const chunks = await retrieve(query, project.id, {
         tenantId: project.tenantId,
         limit: 8,
@@ -95,16 +79,20 @@ export async function startFullFlowJob(
     }
 
     const steps: JobStep[] = docTypes.map((dt) => ({ key: dt.key, status: "queued" as const }));
+    let cancelled = false;
 
     await prisma.generationJob.update({
       where: { id: jobId },
-      data: { status: "running", steps: steps as any },
+      data: { status: "running", steps: steps as never },
     });
 
     const generatedSteps: Record<string, string> = {};
 
     for (let i = 0; i < docTypes.length; i++) {
-      if (ac.signal.aborted) {
+      // The row is checked as well as the local signal: a cancel issued to
+      // another instance can only reach this run through the database.
+      if (ac.signal.aborted || (await isCancelled(jobId))) {
+        cancelled = true;
         steps[i].status = "failed";
         steps[i].error = "Cancelled";
         break;
@@ -113,25 +101,31 @@ export async function startFullFlowJob(
       const dt = docTypes[i];
       steps[i].status = "running";
       steps[i].startedAt = new Date().toISOString();
-      await prisma.generationJob.update({
-        where: { id: jobId },
-        data: { steps: steps as any },
-      });
+      // Also the run's heartbeat: updatedAt is what the stale sweep reads.
+      await updateJobSteps(jobId, steps);
 
       try {
-        const siblingParts: string[] = [];
-        for (const depKey of dt.dependsOn) {
-          if (generatedSteps[depKey]) {
-            siblingParts.push(`[${depKey.toUpperCase()}]\n${generatedSteps[depKey].slice(0, 8000)}`);
-          }
-        }
+        // Declared dependencies first, then whatever else already exists, all
+        // under one shared budget. Slicing each sibling to its own limit let the
+        // total grow with the number of deliverables in the project.
         const existingSiblings = await prisma.projectStep.findMany({
           where: { projectId, stepKey: { not: dt.key } },
         });
-        for (const s of existingSiblings.filter((s) => s.content && !generatedSteps[s.stepKey])) {
-          siblingParts.push(`[${s.stepKey.toUpperCase()}]\n${(s.content || "").slice(0, 4000)}`);
-        }
-        const combinedContext = [...siblingParts, ragContext, webContext].filter(Boolean).join("\n\n---\n\n");
+        const siblingContext = joinWithinBudget(
+          [
+            ...dt.dependsOn
+              .filter((k) => generatedSteps[k])
+              .map((k) => ({ header: `[${k.toUpperCase()}]\n`, body: generatedSteps[k] })),
+            ...existingSiblings
+              .filter((s) => s.content && !generatedSteps[s.stepKey])
+              .map((s) => ({ header: `[${s.stepKey.toUpperCase()}]\n`, body: s.content! })),
+          ],
+          PROMPT_LIMITS.deliverables,
+          "\n\n---\n\n"
+        );
+        const combinedContext = [siblingContext, ragContext, webContext]
+          .filter(Boolean)
+          .join("\n\n---\n\n");
 
         const messages = await buildMessagesForStep(
           dt.key,
@@ -206,21 +200,16 @@ export async function startFullFlowJob(
         steps[i].error = err instanceof Error ? err.message : "Generation failed";
       }
 
-      await prisma.generationJob.update({
-        where: { id: jobId },
-        data: { steps: steps as any },
-      });
+      await updateJobSteps(jobId, steps);
     }
 
-    const allDone = steps.every((s) => s.status === "done");
     const anyDone = steps.some((s) => s.status === "done");
-    await prisma.generationJob.update({
-      where: { id: jobId },
-      data: {
-        status: ac.signal.aborted ? "cancelled" : allDone ? "completed" : anyDone ? "completed" : "failed",
-        steps: steps as any,
-      },
-    });
+    await finishJob(
+      jobId,
+      cancelled || ac.signal.aborted ? "cancelled" : anyDone ? "completed" : "failed",
+      steps,
+      anyDone ? undefined : steps.find((s) => s.error)?.error
+    );
 
     if (anyDone) {
       await prisma.project.update({
@@ -229,26 +218,14 @@ export async function startFullFlowJob(
       });
     }
   } catch (err) {
-    await prisma.generationJob.update({
-      where: { id: jobId },
-      data: { status: "failed" },
-    }).catch(() => {});
+    // A run that dies before its first step had nowhere to record why, so the
+    // reason went to the log and the row said only "failed".
+    const message = err instanceof Error ? err.message : "The run failed to start.";
+    logger.error("generation job failed", { jobId, projectId, error: message });
+    await finishJob(jobId, "failed", [], message);
   } finally {
-    runningJobs.delete(jobId);
+    unregisterRun(jobId);
   }
-}
-
-export function cancelJob(jobId: string): boolean {
-  const entry = runningJobs.get(jobId);
-  if (entry && !entry.ac.signal.aborted) {
-    entry.ac.abort();
-    return true;
-  }
-  return false;
-}
-
-export function getJobMeta(jobId: string): { projectId: string; userId: string } | null {
-  return jobMeta.get(jobId) || null;
 }
 
 export interface SingleStepResult {
@@ -275,25 +252,20 @@ export async function runSingleStep(opts: {
 }): Promise<SingleStepResult> {
   const { projectId, userId, stepKey, provider, model, updateNote, focusNote, useWebSearch } = opts;
 
-  if (isJobRunning(projectId)) {
-    throw new Error("A generation job is already running for this project");
+  if (await runningJobFor(projectId)) {
+    throw new ConflictError("A generation run is already in progress for this project.");
   }
-
-  const ac = new AbortController();
-  const tempJobId = `single-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  runningJobs.set(tempJobId, { projectId, ac });
-  jobMeta.set(tempJobId, { projectId, userId });
 
   try {
     // Authorisation happened at the route boundary, which required
     // generation.run for this project. Re-filtering by userId here would break
     // the run for any workspace colleague who is not the project's creator.
     const project = await prisma.project.findUnique({ where: { id: projectId } });
-    if (!project) throw new Error("Project not found");
+    if (!project) throw new NotFoundError("Project not found.");
 
     const docType = await prisma.documentType.findUnique({ where: { key: stepKey } });
     if (!docType || !docType.enabled) {
-      throw new Error(`Unknown or disabled document type "${stepKey}"`);
+      throw new BadRequestError(`Unknown or disabled document type "${stepKey}".`);
     }
 
     const settings = await getUserSettings(userId);
@@ -302,7 +274,7 @@ export async function runSingleStep(opts: {
     let ragContext = "";
     let webContext = "";
     try {
-      const query = `${project.name}\n${updateNote || requirementsText}`.slice(0, 2000);
+      const query = `${project.name}\n${updateNote || requirementsText}`.slice(0, PROMPT_LIMITS.query);
       const chunks = await retrieve(query, projectId, {
         tenantId: project.tenantId,
         limit: 6,
@@ -324,11 +296,15 @@ export async function runSingleStep(opts: {
 
     const siblings = await prisma.projectStep.findMany({
       where: { projectId, stepKey: { not: stepKey } },
+      orderBy: { updatedAt: "desc" },
     });
-    const siblingContext = siblings
-      .filter((s) => s.content)
-      .map((s) => `[${s.stepKey.toUpperCase()}]\n${(s.content || "").slice(0, 8000)}`)
-      .join("\n\n---\n\n");
+    const siblingContext = joinWithinBudget(
+      siblings
+        .filter((s) => s.content)
+        .map((s) => ({ header: `[${s.stepKey.toUpperCase()}]\n`, body: s.content! })),
+      PROMPT_LIMITS.deliverables,
+      "\n\n---\n\n"
+    );
     const combinedContext = [siblingContext, ragContext, webContext].filter(Boolean).join("\n\n---\n\n");
 
     const existing = await prisma.projectStep.findUnique({
@@ -412,7 +388,7 @@ export async function runSingleStep(opts: {
       stepKey,
     };
   } finally {
-    runningJobs.delete(tempJobId);
-    jobMeta.delete(tempJobId);
+    // Nothing to unregister: a single step is awaited by its request, so it has
+    // no row and no abort controller of its own.
   }
 }

@@ -508,3 +508,39 @@ dropping it would send the model a conversation with no question in it.
 Module 14 — Background Jobs.
 
 TASK_COMPLETED
+
+## Task: Module 14 — Background Jobs
+## Action:
+- Added `src/lib/jobs.ts`: DB-authoritative job state — `reapStaleJobs`,
+  `runningJobFor`, `createJob`, `cancelJob`, `isCancelled`, `finishJob`,
+  `listJobs`, `failedStepKeys`, plus a local AbortController registry.
+- Added `src/lib/prompt-budget.ts` (`PROMPT_LIMITS`, `truncate`,
+  `joinWithinBudget`), extracted from chat.ts and now shared with the runner.
+- Migration `20260804090000_job_error_and_index`: `generation_jobs.error` column
+  + `(status, updatedAt)` index for the stale sweep. Deployed with a down.sql.
+- Rewired `job-runner.ts` off its two process-local Maps; cancel is checked
+  against the row between steps; whole-run failures record a reason; sibling
+  deliverables now share one budget instead of a per-document slice.
+- All four job routes moved onto the `route()` factory.
+- Tests: `jobs.test.ts` (22), `prompt-budget.test.ts` (6). 452/452 green,
+  `tsc --noEmit` clean, build OK.
+## Result:
+Live-verified on port 3007: full flow started 201 and progressed through steps;
+a second start returned 409; a single-step generate during the run returned 409;
+cancel returned 200 and the row went to `cancelled` with the in-flight step
+marked failed "Cancelled"; a second cancel returned 400; retry of a cancelled run
+created a new run 201; and a job backdated 45 minutes was swept to `failed` with
+"The run stopped reporting progress and was presumed lost." Test data deleted.
+## Decision:
+Job state belongs in the database because a run outlives its request and may be
+owned by another instance. The one thing kept in process is the AbortController,
+since a fetch elsewhere cannot be signalled; cancellation therefore writes the
+row first and signals locally second. The stale sweep runs inline before any read
+of job state rather than in a separate sweeper process — one indexed UPDATE.
+Found and fixed a live 502-instead-of-409: the single-step route chose its status
+by substring-matching "already running" on the message, which broke the moment
+the wording changed. Typed errors now decide it.
+## Next Step:
+Module 15 — Document Engine.
+
+TASK_COMPLETED
