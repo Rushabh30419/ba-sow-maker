@@ -125,6 +125,14 @@ a unique constraint behind it, replacing three copies of a read-then-write that
 could hand two concurrent saves the same number. See
 [docs/document-engine.md](docs/document-engine.md).
 
+## Export
+
+Deliverables export as `.docx`, `.pdf` or `.md`, individually or as a branded
+pack. PDF export uses pdfkit's standalone build, since the default one reads
+font metrics from files Next.js does not bundle. Exports are audited: it is the
+moment client material leaves the system. See
+[docs/export-engine.md](docs/export-engine.md).
+
 ## Background jobs
 
 A full-flow run's state lives in the database, not in a process-local map, so

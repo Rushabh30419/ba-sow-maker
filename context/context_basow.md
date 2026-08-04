@@ -580,3 +580,39 @@ project.
 Module 16 — Export Engine.
 
 TASK_COMPLETED
+
+## Task: Module 16 — Export Engine
+## Action:
+- Added `src/lib/export.ts`: `exportProject`, `buildPack`, `contentDisposition`,
+  `isExportFormat`. The 200-line route is now 40 lines.
+- Fixed `Content-Disposition` for non-ASCII project names (added RFC 6266
+  `filename*=UTF-8''`, kept the sanitised ASCII fallback for header safety).
+- Step lookup moved from an object literal to a Map, so `constructor` /
+  `__proto__` / `toString` cannot resolve to a non-deliverable.
+- Unknown `format` now 400s instead of silently returning docx; PDF disabled is
+  a 403 AppError.
+- Removed the hardcoded document-type fallback list that turned a DB failure into
+  a silently incomplete export.
+- Added `export.generated` audit (step, format, bytes; never content).
+- FIXED A LIVE PDF BUG: `pdf.ts` now imports `pdfkit/js/pdfkit.standalone.js`.
+  The default build reads AFM metrics from `pdfkit/js/data` at runtime and
+  Next.js does not trace those into the server bundle, so every PDF export 500'd
+  with `ENOENT ... Helvetica.afm` while the unit tests passed. Added
+  `src/types/pdfkit-standalone.d.ts`.
+- Tests: `export.test.ts` (21). 494/494 green, tsc clean, build OK.
+## Result:
+Live-verified on port 3007 with a project named "客户门户 Export": md 5207 bytes,
+docx 82396 bytes (Microsoft Word 2007+), pdf 12152 bytes (valid PDF 1.3, 12
+pages) — PDF was a 500 before the pdfkit fix. Content-Disposition carried both
+the ASCII fallback and the percent-encoded Chinese name. `format=exe` 400,
+`step=constructor` 400, empty project 400. Four `export.generated` audit rows
+with byte counts. Test data deleted.
+## Decision:
+The ASCII fallback stays, because deleting quotes and newlines is what keeps the
+header safe; `filename*` is added alongside rather than replacing it. The
+document-type fallback list was deleted rather than fixed: an export that
+silently omits half a client's documents is worse than one that fails.
+## Next Step:
+Module 17 — Notifications.
+
+TASK_COMPLETED

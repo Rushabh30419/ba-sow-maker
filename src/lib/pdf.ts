@@ -1,4 +1,10 @@
-import PDFDocument from "pdfkit";
+// The standalone build embeds the AFM font metrics. The default build reads
+// them from pdfkit/js/data at runtime, and Next.js does not trace those files
+// into the server bundle, so every PDF export failed in the app with
+// "ENOENT ... Helvetica.afm" while passing in tests, which resolve node_modules
+// normally.
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+import PDFDocument from "pdfkit/js/pdfkit.standalone.js";
 
 export interface PdfBrand {
   appName?: string;

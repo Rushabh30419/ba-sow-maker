@@ -45,6 +45,7 @@ export type AuditAction =
   | "step.updated"
   | "step.restored"
   | "step.deleted"
+  | "export.generated"
   // Users
   | "user.profile_updated"
   | "user.email_changed"
