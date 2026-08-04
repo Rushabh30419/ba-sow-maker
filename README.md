@@ -107,6 +107,15 @@ Enforcement on the project-scoped routes is in
 row ownership; they now resolve the caller's capabilities for the project's
 workspace.
 
+## AI engine
+
+One request path for every provider, described by a small adapter per protocol.
+Transient provider failures are retried with backoff (a timeout is not, since it
+means the model is still working). Hidden reasoning and em dashes are stripped
+on the streaming path as well as the buffered one, which needs a sanitiser that
+survives a chunk boundary falling inside `<thi|nk>` or ` |— `. See
+[docs/ai-engine.md](docs/ai-engine.md).
+
 ## Knowledge base
 
 Per-project document upload, extraction and pgvector indexing. Uploads are

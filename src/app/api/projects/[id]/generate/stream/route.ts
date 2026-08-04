@@ -23,12 +23,6 @@ function asPlain(s?: string | null): string {
   return /<[a-z][\s\S]*>/i.test(s) ? stripHtml(s) : s;
 }
 
-function stripReasoningChunk(text: string): string {
-  return text
-    .replace(/<(think|reasoning)>[\s\S]*?<\/\1>/gi, "")
-    .replace(/<(think|reasoning)>[\s\S]*/gi, "");
-}
-
 async function handlePOST(req: NextRequest, { params }: Ctx) {
   let userId: string;
   try {
@@ -123,22 +117,19 @@ async function handlePOST(req: NextRequest, { params }: Ctx) {
       try {
         for await (const chunk of completeStream(providerKey, messages, modelOverride)) {
           if (chunk.type === "text" && chunk.text) {
-            const cleaned = stripReasoningChunk(chunk.text);
-            if (cleaned) {
-              fullText += cleaned;
-              controller.enqueue(
-                encoder.encode(`data: ${JSON.stringify({ type: "text", text: cleaned })}\n\n`)
-              );
-            }
+            // Already sanitised by the engine, which is the only place that can
+            // do it correctly: a reasoning tag or an em dash can straddle two
+            // chunks, and a per-chunk regex here saw only half of it.
+            fullText += chunk.text;
+            controller.enqueue(
+              encoder.encode(`data: ${JSON.stringify({ type: "text", text: chunk.text })}\n\n`)
+            );
           } else if (chunk.type === "usage" && chunk.usage) {
             usage = chunk.usage;
           } else if (chunk.type === "done") {
             const durationMs = Date.now() - start;
 
-            const stripped = fullText
-              .replace(/<(think|reasoning)>[\s\S]*?<\/\1>/gi, "")
-              .replace(/<(think|reasoning)>[\s\S]*/gi, "")
-              .trim();
+            const stripped = fullText.trim();
 
             try {
               await recordUsage({

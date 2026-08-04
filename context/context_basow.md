@@ -447,3 +447,35 @@ compile instead of searching across tenants.
 Module 12 — AI Engine.
 
 TASK_COMPLETED
+
+## Task: Module 12 — AI Engine
+## Action:
+- Rewrote `src/lib/ai.ts` around two protocol adapters (openai, anthropic). One
+  shared retry policy, one SSE decoder, one continuation loop, one sanitiser;
+  the ~200 lines of duplication between `complete` and `completeStream` are gone.
+- Added `TextSanitizer`: applies the reasoning-block and em-dash rules to a
+  stream, holding back a trailing run that could still become an opening tag or
+  be rewritten by em-dash removal.
+- Added retries with exponential backoff + jitter, honouring `Retry-After`, for
+  408/409/425/429/5xx and network failures. Timeouts are NOT retried.
+- Provider failures now throw `BadRequestError` / `UpstreamError` instead of bare
+  `Error`, so `withApiErrors` returns 400/502 rather than 500.
+- Removed the broken per-chunk `stripReasoningChunk` from the stream route.
+- Tests: `ai.test.ts` (35). 392/392 green, `tsc --noEmit` clean, `next build` OK.
+## Result:
+Live-verified against z.ai on port 3007: a real `questions` generation streamed
+4349 chars with 0 em dashes and 0 reasoning tags in both the stream and the
+stored step, and reported real provider usage (401 in / 2132 out). The buffered
+chat path returned a clean 385-char answer. Test account and org deleted; DB back
+to 1 user / 1 org / 34 projects.
+## Decision:
+The stream sanitiser lives in the engine, not the route. It is the only place
+that sees the piece sequence, and a per-chunk regex in the route was structurally
+incapable of catching a tag or an em dash that straddled two chunks — it had been
+letting reasoning through and never removing em dashes from a streamed step.
+Tool-call envelope unwrapping stays buffered-only, because the envelope is not
+recognisable until the whole reply has arrived.
+## Next Step:
+Module 13 — Context Engine.
+
+TASK_COMPLETED
