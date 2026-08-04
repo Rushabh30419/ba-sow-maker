@@ -9,6 +9,7 @@ import { recordUsage } from "./usage";
 import { stripHtml } from "./extract";
 import { runWebResearch } from "./websearch";
 import { joinWithinBudget, PROMPT_LIMITS } from "./prompt-budget";
+import { saveStepVersion } from "./deliverables";
 import {
   registerRun,
   unregisterRun,
@@ -156,40 +157,10 @@ export async function startFullFlowJob(
           });
         } catch {}
 
-        const existing = await prisma.projectStep.findUnique({
-          where: { projectId_stepKey: { projectId, stepKey: dt.key } },
-        });
-        const nextVersion = existing ? existing.version + 1 : 1;
-
-        await prisma.projectStep.upsert({
-          where: { projectId_stepKey: { projectId, stepKey: dt.key } },
-          create: {
-            projectId,
-            stepKey: dt.key,
-            content: result.text,
-            version: 1,
-            provider: result.provider,
-            model: result.model,
-            status: "generated",
-          },
-          update: {
-            content: result.text,
-            version: nextVersion,
-            provider: result.provider,
-            model: result.model,
-            status: "generated",
-          },
-        });
-
-        await prisma.stepVersion.create({
-          data: {
-            projectId,
-            stepKey: dt.key,
-            version: nextVersion,
-            content: result.text,
-            provider: result.provider,
-            model: result.model,
-          },
+        await saveStepVersion(projectId, dt.key, {
+          content: result.text,
+          provider: result.provider,
+          model: result.model,
         });
 
         generatedSteps[dt.key] = result.text;
@@ -341,38 +312,11 @@ export async function runSingleStep(opts: {
       });
     } catch {}
 
-    const nextVersion = existing ? existing.version + 1 : 1;
-
-    await prisma.projectStep.upsert({
-      where: { projectId_stepKey: { projectId, stepKey } },
-      create: {
-        projectId,
-        stepKey,
-        content: result.text,
-        version: 1,
-        provider: result.provider,
-        model: result.model,
-        status: "generated",
-      },
-      update: {
-        content: result.text,
-        version: nextVersion,
-        provider: result.provider,
-        model: result.model,
-        status: "generated",
-      },
-    });
-
-    await prisma.stepVersion.create({
-      data: {
-        projectId,
-        stepKey,
-        version: nextVersion,
-        content: result.text,
-        updateNote: updateNote || null,
-        provider: result.provider,
-        model: result.model,
-      },
+    await saveStepVersion(projectId, stepKey, {
+      content: result.text,
+      provider: result.provider,
+      model: result.model,
+      updateNote: updateNote || null,
     });
 
     await prisma.project.update({

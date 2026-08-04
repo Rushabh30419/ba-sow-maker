@@ -116,6 +116,15 @@ on the streaming path as well as the buffered one, which needs a sanitiser that
 survives a chunk boundary falling inside `<thi|nk>` or ` |— `. See
 [docs/ai-engine.md](docs/ai-engine.md).
 
+## Deliverables
+
+Every save of a deliverable appends a version, and restoring copies an old
+version forward rather than rewinding the counter, so a restore can itself be
+undone. Version numbers come from an atomic increment inside a transaction with
+a unique constraint behind it, replacing three copies of a read-then-write that
+could hand two concurrent saves the same number. See
+[docs/document-engine.md](docs/document-engine.md).
+
 ## Background jobs
 
 A full-flow run's state lives in the database, not in a process-local map, so

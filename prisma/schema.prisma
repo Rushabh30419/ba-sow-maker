@@ -334,6 +334,7 @@ model StepVersion {
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
+  @@unique([projectId, stepKey, version], name: "projectId_stepKey_version")
   @@index([projectId, stepKey, version])
   @@map("step_versions")
 }

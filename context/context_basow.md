@@ -544,3 +544,39 @@ the wording changed. Typed errors now decide it.
 Module 15 — Document Engine.
 
 TASK_COMPLETED
+
+## Task: Module 15 — Document Engine
+## Action:
+- Added `src/lib/deliverables.ts`: `saveStepVersion` (the single writer),
+  `listSteps`, `getStep`, `listVersions`, `updateStepContent`, `restoreVersion`,
+  `deleteStep`.
+- Version numbers now come from an atomic `{increment: 1}` inside a transaction
+  that also writes the history row. Migration
+  `20260804100000_step_version_unique` renumbers any collision then adds a
+  unique index on `(project_id, step_key, version)`.
+- Replaced the three copy-pasted upsert+version blocks (full-flow runner,
+  single-step runner, stream route) with `saveStepVersion`.
+- New routes: `/steps`, `/steps/[stepKey]` (GET/PUT/DELETE),
+  `/steps/[stepKey]/versions` (GET/POST restore). Audit actions `step.updated`,
+  `step.restored`, `step.deleted` — version numbers, never content.
+- Capped the stream route's sibling context with `joinWithinBudget`.
+- Deleted dead `src/lib/steps.ts` (hardcoded 3-entry STEPS, nothing imported it,
+  disagreed with the 8 registered DocumentTypes).
+- Tests: `deliverables.test.ts` (21). 473/473 green, tsc clean, build OK.
+## Result:
+Live-verified on port 3007: generate → v1; hand edit → v2 status `edited`; empty
+edit 400; restore v1 → v3 status `restored` with the v1 content intact and v2
+still in history; missing version 404; SIX CONCURRENT EDITS produced versions
+4-9, all distinct, none rejected; delete removed 9 versions and the step, and a
+subsequent read 404s. Audit rows carry version numbers only. Test data deleted.
+## Decision:
+Restoring copies forward instead of rewinding because the point of history is
+that a restore can itself be undone. Hand editing requires `project.update`
+rather than `generation.run`: it spends no provider budget, so it should not need
+the capability that authorises paid generation. Deleting one deliverable requires
+`project.update`, not `project.delete`, because it removes a document and not the
+project.
+## Next Step:
+Module 16 — Export Engine.
+
+TASK_COMPLETED

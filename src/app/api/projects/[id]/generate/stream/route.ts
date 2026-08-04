@@ -10,6 +10,8 @@ import { stripHtml } from "@/lib/extract";
 import { generateSchema, validateBody } from "@/lib/validation";
 import { requireProjectAccess } from "@/lib/project-access";
 import { withApiErrors } from "@/lib/api";
+import { saveStepVersion } from "@/lib/deliverables";
+import { joinWithinBudget, PROMPT_LIMITS } from "@/lib/prompt-budget";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 600;
@@ -71,7 +73,7 @@ async function handlePOST(req: NextRequest, { params }: Ctx) {
 
   let ragContext = "";
   try {
-    const query = `${project.name}\n${updateNote || requirementsText}`.slice(0, 2000);
+    const query = `${project.name}\n${updateNote || requirementsText}`.slice(0, PROMPT_LIMITS.query);
     const chunks = await retrieve(query, project.id, {
       tenantId: project.tenantId,
       limit: 6,
@@ -82,11 +84,17 @@ async function handlePOST(req: NextRequest, { params }: Ctx) {
 
   const siblings = await prisma.projectStep.findMany({
     where: { projectId: project.id, stepKey: { not: stepKey } },
+    orderBy: { updatedAt: "desc" },
   });
-  const siblingContext = siblings
-    .filter((s) => s.content)
-    .map((s) => `[${s.stepKey.toUpperCase()}]\n${(s.content || "").slice(0, 8000)}`)
-    .join("\n\n---\n\n");
+  // One shared budget, not a slice per sibling: the latter grows the prompt
+  // with the number of deliverables in the project.
+  const siblingContext = joinWithinBudget(
+    siblings
+      .filter((s) => s.content)
+      .map((s) => ({ header: `[${s.stepKey.toUpperCase()}]\n`, body: s.content! })),
+    PROMPT_LIMITS.deliverables,
+    "\n\n---\n\n"
+  );
   const combinedContext = [siblingContext, ragContext].filter(Boolean).join("\n\n---\n\n");
 
   const existing = await prisma.projectStep.findUnique({
@@ -144,38 +152,11 @@ async function handlePOST(req: NextRequest, { params }: Ctx) {
               });
             } catch {}
 
-            const nextVersion = existing ? existing.version + 1 : 1;
-
-            await prisma.projectStep.upsert({
-              where: { projectId_stepKey: { projectId: project.id, stepKey } },
-              create: {
-                projectId: project.id,
-                stepKey,
-                content: stripped,
-                version: 1,
-                provider: providerKey,
-                model: modelOverride || providerKey,
-                status: "generated",
-              },
-              update: {
-                content: stripped,
-                version: nextVersion,
-                provider: providerKey,
-                model: modelOverride || providerKey,
-                status: "generated",
-              },
-            });
-
-            await prisma.stepVersion.create({
-              data: {
-                projectId: project.id,
-                stepKey,
-                version: nextVersion,
-                content: stripped,
-                updateNote: updateNote || null,
-                provider: providerKey,
-                model: modelOverride || providerKey,
-              },
+            await saveStepVersion(project.id, stepKey, {
+              content: stripped,
+              provider: providerKey,
+              model: modelOverride || providerKey,
+              updateNote: updateNote || null,
             });
 
             const step = await prisma.projectStep.findUnique({
