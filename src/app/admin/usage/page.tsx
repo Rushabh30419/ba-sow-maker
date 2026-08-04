@@ -2,24 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { PageLoader } from "@/components/LoadingSpinner";
-import Link from "next/link";
 
 interface UsageRow {
   id: string; userId: string; projectId: string | null; stepKey: string | null;
   kind: string; provider: string; model: string; inputTokens: number; outputTokens: number;
   costUsd: number; durationMs: number | null; createdAt: string;
 }
-
-const NAV_LINKS = [
-  { href: "/admin", label: "Dashboard", icon: "fa-chart-line" },
-  { href: "/admin/users", label: "Users", icon: "fa-users" },
-  { href: "/admin/document-types", label: "Doc Types", icon: "fa-file-lines" },
-  { href: "/admin/prompts", label: "Prompts", icon: "fa-robot" },
-  { href: "/admin/pricing", label: "Pricing", icon: "fa-dollar-sign" },
-  { href: "/admin/providers", label: "Providers", icon: "fa-microchip" },
-  { href: "/admin/usage", label: "Usage Log", icon: "fa-table" },
-  { href: "/admin/settings", label: "Settings", icon: "fa-gear" },
-];
 
 export default function AdminUsagePage() {
   const [usage, setUsage] = useState<UsageRow[]>([]);
@@ -34,15 +22,7 @@ export default function AdminUsagePage() {
   if (loading) return <PageLoader message="Loading usage..." />;
 
   return (
-    <div className="flex w-full min-h-screen">
-      <aside className="w-56 shrink-0 bg-white border-r border-slate-200 flex flex-col">
-        <div className="px-4 py-5 border-b border-slate-100"><Link href="/admin" className="text-lg font-bold text-ink"><i className="fa-solid fa-shield-halved mr-2 text-violet-600"></i>Admin</Link></div>
-        <nav className="flex-1 p-2 space-y-0.5">
-          {NAV_LINKS.map((n) => (<Link key={n.href} href={n.href} className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-violet-50 hover:text-violet-700 transition"><i className={`fa-solid ${n.icon} w-5 text-center text-slate-400`}></i>{n.label}</Link>))}
-        </nav>
-        <div className="p-3 border-t border-slate-100"><Link href="/projects" className="text-xs text-slate-500 hover:text-violet-600"><i className="fa-solid fa-arrow-left mr-1"></i> Back to app</Link></div>
-      </aside>
-      <main className="flex-1 p-8 overflow-y-auto">
+    <main className="p-8 overflow-y-auto">
         <div className="flex items-center justify-between mb-6">
           <h1 className="text-2xl font-bold text-ink"><i className="fa-solid fa-table mr-2 text-violet-600"></i>Usage Log</h1>
           <div className="flex gap-3">
@@ -91,7 +71,6 @@ export default function AdminUsagePage() {
           </table>
           {usage.length === 0 && <p className="p-6 text-center text-sm text-slate-400">No usage data yet.</p>}
         </div>
-      </main>
-    </div>
+    </main>
   );
 }

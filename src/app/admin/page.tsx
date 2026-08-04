@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { SpinnerInline, PageLoader } from "@/components/LoadingSpinner";
-import Link from "next/link";
+import { PageLoader } from "@/components/LoadingSpinner";
 
 interface DashboardData {
   totalUsers: number;
@@ -13,45 +12,6 @@ interface DashboardData {
   totalCostUsd: number;
   costByProvider: { provider: string; model: string; _sum: { costUsd: number; inputTokens: number; outputTokens: number }; _count: number }[];
   recentUsage: { id: string; userId: string; kind: string; provider: string; model: string; inputTokens: number; outputTokens: number; costUsd: number; createdAt: string }[];
-}
-
-const NAV = [
-  { href: "/admin", label: "Dashboard", icon: "fa-chart-line" },
-  { href: "/admin/users", label: "Users", icon: "fa-users" },
-  { href: "/admin/document-types", label: "Doc Types", icon: "fa-file-lines" },
-  { href: "/admin/prompts", label: "Prompts", icon: "fa-robot" },
-  { href: "/admin/pricing", label: "Pricing", icon: "fa-dollar-sign" },
-  { href: "/admin/providers", label: "Providers", icon: "fa-microchip" },
-  { href: "/admin/usage", label: "Usage Log", icon: "fa-table" },
-  { href: "/admin/settings", label: "Settings", icon: "fa-gear" },
-];
-
-function AdminNav() {
-  return (
-    <aside className="w-56 shrink-0 bg-white border-r border-slate-200 flex flex-col">
-      <div className="px-4 py-5 border-b border-slate-100">
-        <Link href="/admin" className="text-lg font-bold text-ink">
-          <i className="fa-solid fa-shield-halved mr-2 text-violet-600"></i>Admin
-        </Link>
-      </div>
-      <nav className="flex-1 p-2 space-y-0.5">
-        {NAV.map((n) => (
-          <Link
-            key={n.href} href={n.href}
-            className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-violet-50 hover:text-violet-700 transition"
-          >
-            <i className={`fa-solid ${n.icon} w-5 text-center text-slate-400`}></i>
-            {n.label}
-          </Link>
-        ))}
-      </nav>
-      <div className="p-3 border-t border-slate-100">
-        <Link href="/projects" className="text-xs text-slate-500 hover:text-violet-600">
-          <i className="fa-solid fa-arrow-left mr-1"></i> Back to app
-        </Link>
-      </div>
-    </aside>
-  );
 }
 
 function StatCard({ label, value, icon, color }: { label: string; value: string; icon: string; color: string }) {
@@ -86,9 +46,7 @@ export default function AdminDashboard() {
   if (!data) return <p className="p-8 text-red-600">Failed to load dashboard data.</p>;
 
   return (
-    <div className="flex w-full min-h-screen">
-      <AdminNav />
-      <main className="flex-1 p-8 overflow-y-auto">
+    <main className="p-8 overflow-y-auto">
         <h1 className="text-2xl font-bold text-ink mb-6">
           <i className="fa-solid fa-chart-line mr-2 text-violet-600"></i>Dashboard
         </h1>
@@ -141,7 +99,6 @@ export default function AdminDashboard() {
             </div>
           </div>
         </div>
-      </main>
-    </div>
+    </main>
   );
 }
