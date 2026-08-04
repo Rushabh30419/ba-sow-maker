@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import NotificationBell from "./NotificationBell";
 
 const NAV = [
   { href: "/projects", label: "Projects", icon: "fa-folder-open" },
@@ -164,6 +165,8 @@ export default function Navbar() {
                 </a>
               );
             })}
+
+            {me && <NotificationBell />}
 
             {me && (
               <div className="relative ml-1">

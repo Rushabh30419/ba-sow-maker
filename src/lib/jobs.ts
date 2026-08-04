@@ -2,6 +2,7 @@ import { prisma } from "./prisma";
 import { requireProjectAccess } from "./project-access";
 import { logger } from "./logger";
 import { BadRequestError, ConflictError, NotFoundError } from "./errors";
+import { notify } from "./notifications";
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Background job state.
@@ -201,12 +202,33 @@ export async function finishJob(
   steps: JobStep[],
   error?: string
 ): Promise<void> {
-  await prisma.generationJob
+  const job = await prisma.generationJob
     .update({
       where: { id: jobId },
       data: { status, steps: steps as never, error: error?.slice(0, 500) ?? null },
     })
-    .catch((e) => logger.error("could not finalise job", { jobId, error: String(e) }));
+    .catch((e) => {
+      logger.error("could not finalise job", { jobId, error: String(e) });
+      return null;
+    });
+
+  // A full run takes minutes, so the person who started it has usually gone
+  // elsewhere. Cancellation is not announced: they are the one who did it.
+  if (!job || status === "cancelled") return;
+
+  const done = steps.filter((s) => s.status === "done").length;
+  await notify({
+    userId: job.userId,
+    orgId: job.orgId,
+    tenantId: job.tenantId,
+    type: status === "completed" ? "job.completed" : "job.failed",
+    title:
+      status === "completed"
+        ? `Generation finished: ${done} of ${steps.length} deliverables`
+        : "Generation failed",
+    body: status === "completed" ? undefined : error ?? steps.find((s) => s.error)?.error,
+    link: `/projects/${job.projectId}`,
+  });
 }
 
 /** The failed step keys of a finished run, for a retry. */

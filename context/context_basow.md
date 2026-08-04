@@ -616,3 +616,38 @@ silently omits half a client's documents is worse than one that fails.
 Module 17 — Notifications.
 
 TASK_COMPLETED
+
+## Task: Module 17 — Notifications
+## Action:
+- Migration `20260804110000_notifications`: `notifications` table (nullable
+  tenant_id for anything not workspace-scoped) with a
+  `(user_id, read_at, created_at)` index for the polled badge. down.sql included.
+- Added `src/lib/notifications.ts`: `notify` (never throws), `listNotifications`,
+  `markRead`, `safeLink`.
+- Emit points: `finishJob` in jobs.ts (completed/failed, never cancelled) and the
+  document processing failure path in knowledge.ts.
+- Routes `/api/notifications` (GET) and `/api/notifications/read` (POST).
+- Added `src/components/NotificationBell.tsx`, mounted in the navbar: polls every
+  60s, badge caps at 9+, marks all read optimistically.
+- Tests: `notifications.test.ts` (15) + 4 in jobs.test.ts. 513/513 green, tsc
+  clean, build OK.
+## Result:
+Live-verified on port 3007: with the embeddings container stopped, an upload
+recorded `document.failed` — "Could not process brief.md / fetch failed" linked
+to the project; a full flow with a bogus model recorded `job.failed` carrying the
+provider's 400 text. Unread filter, mark-one (updated 1), mark-all (unread 0),
+a second user saw 0 notifications and got `{"updated":0}` marking someone else's
+id, a non-uuid id 400'd, anonymous 401'd. Embeddings restarted, test data
+deleted, DB back to 1 user / 1 org / 34 projects / 0 notifications.
+## Decision:
+Pull not push: everything announced is something the user started and walked away
+from, so a minute of latency costs nothing and a socket would cost a connection
+per tab. `notify` never throws because a notification is a side effect of an
+action and not the point of it. `markRead` scopes by userId inside the same
+updateMany, so a foreign id matches nothing rather than 404ing and revealing
+whether it exists. Cancellations are not announced. Email deferred: there is no
+mail transport in the app yet, and invitations have the same gap.
+## Next Step:
+Module 18 — Analytics.
+
+TASK_COMPLETED

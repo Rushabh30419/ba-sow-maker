@@ -133,6 +133,13 @@ font metrics from files Next.js does not bundle. Exports are audited: it is the
 moment client material leaves the system. See
 [docs/export-engine.md](docs/export-engine.md).
 
+## Notifications
+
+A bell in the navbar polls for in-app notifications: a generation run finished
+or failed, or an uploaded document could not be processed. Pull, not push, since
+everything announced is something the user started and walked away from. No
+email transport yet. See [docs/notifications.md](docs/notifications.md).
+
 ## Background jobs
 
 A full-flow run's state lives in the database, not in a process-local map, so

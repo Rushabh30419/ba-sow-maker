@@ -4,6 +4,7 @@ import { extractText } from "./extract";
 import { indexDocument } from "./rag";
 import { logger } from "./logger";
 import { BadRequestError, NotFoundError, PayloadTooLargeError } from "./errors";
+import { notify } from "./notifications";
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Knowledge base.
@@ -158,6 +159,17 @@ export async function uploadDocument(
     await prisma.document.update({
       where: { id: doc.id },
       data: { status: "failed", error: message.slice(0, 500) },
+    });
+    // The upload itself returns 201, so without this the only sign that a
+    // document is not being retrieved is a status column nobody is watching.
+    await notify({
+      userId,
+      orgId: project.orgId,
+      tenantId: project.tenantId,
+      type: "document.failed",
+      title: `Could not process ${input.filename}`,
+      body: message,
+      link: `/projects/${projectId}`,
     });
   }
 

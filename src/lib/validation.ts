@@ -227,6 +227,10 @@ export const updateContextSchema = z.object({
   name: z.string().trim().min(1, "Name is required.").max(200),
 });
 
+export const markNotificationsReadSchema = z.object({
+  ids: z.array(z.string().uuid()).max(200).optional(),
+});
+
 export const updateStepSchema = z.object({
   content: z.string().min(1, "A deliverable cannot be empty.").max(500_000),
   updateNote: z.string().trim().max(500).optional(),

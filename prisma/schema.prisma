@@ -247,6 +247,7 @@ model User {
 
   @@index([status])
   @@map("users")
+  notifications Notification[]
 }
 
 // Per-user key/value settings: ai_instructions, brand_primary, brand_secondary,
@@ -337,6 +338,29 @@ model StepVersion {
   @@unique([projectId, stepKey, version], name: "projectId_stepKey_version")
   @@index([projectId, stepKey, version])
   @@map("step_versions")
+}
+
+model Notification {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  orgId     String?   @map("org_id")
+  // Null for anything that is not scoped to one workspace, such as an
+  // organization-level invitation.
+  tenantId  String?   @map("tenant_id")
+  type      String
+  title     String
+  body      String?
+  // Where the notification takes you. Relative, and always within this app.
+  link      String?
+  readAt    DateTime? @map("read_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // The unread badge polls, so the index has to serve "unread for this user,
+  // newest first" without touching the rest of the table.
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

@@ -12,7 +12,9 @@ const db = {
 };
 
 const requireProjectAccess = vi.fn();
+const notify = vi.fn();
 
+vi.mock("../notifications", () => ({ notify: (i: unknown) => notify(i) }));
 vi.mock("../prisma", () => ({ prisma: db, serialize: <T>(v: T) => v }));
 vi.mock("../project-access", () => ({
   requireProjectAccess: (u: string, p: string, c: string) => requireProjectAccess(u, p, c),
@@ -41,7 +43,14 @@ beforeEach(() => {
   db.generationJob.findFirst.mockResolvedValue(null);
   db.generationJob.findMany.mockResolvedValue([]);
   db.generationJob.create.mockResolvedValue({ id: "job-1" });
-  db.generationJob.update.mockResolvedValue({});
+  db.generationJob.update.mockResolvedValue({
+    id: "job-1",
+    userId: "u",
+    projectId: "p1",
+    orgId: "org-1",
+    tenantId: "tenant-1",
+  });
+  notify.mockReset().mockResolvedValue(undefined);
   process.env.LOG_LEVEL = "silent";
 });
 
@@ -183,6 +192,41 @@ describe("finishJob", () => {
   it("clears the error on a successful finish", async () => {
     await finishJob("job-1", "completed", []);
     expect(db.generationJob.update.mock.calls[0][0].data.error).toBeNull();
+  });
+
+  it("tells the user who started it that the run finished", async () => {
+    // A full run takes minutes, so they have usually gone elsewhere.
+    await finishJob("job-1", "completed", [
+      { key: "sow", status: "done" },
+      { key: "risks", status: "failed" },
+    ]);
+
+    expect(notify.mock.calls[0][0]).toMatchObject({
+      userId: "u",
+      type: "job.completed",
+      link: "/projects/p1",
+    });
+    expect(notify.mock.calls[0][0].title).toContain("1 of 2");
+  });
+
+  it("announces a failure with its reason", async () => {
+    await finishJob("job-1", "failed", [], "provider unreachable");
+
+    expect(notify.mock.calls[0][0]).toMatchObject({
+      type: "job.failed",
+      body: "provider unreachable",
+    });
+  });
+
+  it("does not announce a cancellation, since the user is the one who did it", async () => {
+    await finishJob("job-1", "cancelled", []);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("does not announce anything when the row could not be finalised", async () => {
+    db.generationJob.update.mockRejectedValue(new Error("no such row"));
+    await finishJob("job-1", "completed", []);
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it("does not throw when the row is already gone", async () => {
