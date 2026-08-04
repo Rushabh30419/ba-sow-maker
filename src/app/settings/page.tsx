@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { SpinnerInline, PageLoader } from "@/components/LoadingSpinner";
 import ProfileCard from "@/components/ProfileCard";
+import Link from "next/link";
 
 type Settings = {
   ai_instructions: string;
@@ -38,6 +39,7 @@ export default function SettingsPage() {
   const [s, setS] = useState<Settings>(EMPTY);
   const [defaults, setDefaults] = useState<Settings>(EMPTY);
   const [flash, setFlash] = useState("");
+  const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [dragLogo, setDragLogo] = useState(false);
@@ -60,10 +62,14 @@ export default function SettingsPage() {
   }
 
   function onImageFile(file: File, key: "logo_url" | "watermark_url") {
+    // Inline rather than alert(): a modal dialog blocks the browser and cannot
+    // be styled, read by the page, or dismissed by a screen reader user in the
+    // same flow as the rest of the form.
     if (file.size > 1.5 * 1024 * 1024) {
-      alert("Image must be under 1.5 MB.");
+      setError("That image is over 1.5 MB. Choose a smaller one.");
       return;
     }
+    setError("");
     const reader = new FileReader();
     reader.onload = () => set(key, String(reader.result));
     reader.readAsDataURL(file);
@@ -71,11 +77,21 @@ export default function SettingsPage() {
 
   async function save() {
     setSaving(true);
-    await fetch("/api/settings", {
+    setError("");
+    // The response used to be ignored entirely, so a rejected colour or an
+    // oversized logo still reported "Saved" and the user lost their edit
+    // without being told.
+    const res = await fetch("/api/settings", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(s),
     });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setError(data.error || "Could not save your settings.");
+      setSaving(false);
+      return;
+    }
     const root = document.documentElement;
     root.style.setProperty("--brand-primary", s.brand_primary);
     root.style.setProperty("--brand-secondary", s.brand_secondary);
@@ -92,13 +108,13 @@ export default function SettingsPage() {
       <div className="w-full px-5 py-8 sm:py-10">
         <div className="max-w-3xl mx-auto space-y-6 anim-slide-up">
           {/* Back link */}
-          <a
+          <Link
             href="/projects"
             className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-violet-700 transition group"
           >
             <i className="fa-solid fa-arrow-left text-xs group-hover:-translate-x-0.5 transition-transform"></i>
             Back to Projects
-          </a>
+          </Link>
 
           {/* Hero header */}
           <div className="card overflow-hidden">
@@ -113,7 +129,19 @@ export default function SettingsPage() {
                     Branding, AI persona and SOW format. Applied across the app and to every exported document.
                   </p>
                 </div>
-                {flash && (
+                {error && (
+                  <span className="inline-flex items-center gap-1.5 rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700" role="alert">
+                    <i className="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+                    {error}
+                  </span>
+                )}
+                {error && (
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700" role="alert">
+                <i className="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+                {error}
+              </span>
+            )}
+            {flash && (
                   <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 border border-emerald-300/30 text-emerald-50 text-xs font-semibold px-3 py-1.5 anim-fade-in">
                     <i className="fa-solid fa-check"></i>{flash}
                   </span>

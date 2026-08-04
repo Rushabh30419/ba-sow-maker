@@ -349,9 +349,10 @@ export default function ChatPanel({ projectId }: { projectId: string }) {
                 <button
                   onClick={send}
                   disabled={sending || !input.trim()}
+                  aria-label="Send message"
                   className="brand-btn h-10 rounded-xl px-4 text-sm font-bold disabled:opacity-50"
                 >
-                  <i className="fa-solid fa-paper-plane"></i>
+                  <i className="fa-solid fa-paper-plane" aria-hidden="true"></i>
                 </button>
               </div>
             </div>

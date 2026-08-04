@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import NotificationBell from "./NotificationBell";
+import Link from "next/link";
 
 const NAV = [
   { href: "/projects", label: "Projects", icon: "fa-folder-open" },
@@ -97,12 +98,12 @@ export default function Navbar() {
     <header className="sticky top-0 z-50 navbar-glass">
       <div className="w-full px-4 sm:px-6 py-2.5">
         <div className="flex items-center justify-between gap-4">
-          <a href="/projects" className="flex items-center gap-2.5 group shrink-0">
+          <Link href="/projects" className="flex items-center gap-2.5 group shrink-0">
             <span className="h-9 w-9 rounded-xl flex items-center justify-center text-white text-base shadow-lg group-hover:scale-105 transition-transform brand-bg">
               <i className="fa-solid fa-file-contract"></i>
             </span>
             <span className="text-[15px] font-bold text-white tracking-tight">{brand.app_name}</span>
-          </a>
+          </Link>
 
           <nav className="flex items-center gap-1">
             {showSwitcher && activeTenant && (
@@ -160,10 +161,10 @@ export default function Navbar() {
             {NAV.map((n) => {
               const active = pathname === n.href || pathname.startsWith(n.href + "/");
               return (
-                <a key={n.href} href={n.href} className={`pill-link ${active ? "active" : ""}`}>
+                <Link key={n.href} href={n.href} className={`pill-link ${active ? "active" : ""}`}>
                   <i className={`fa-solid ${n.icon} text-[13px]`}></i>
                   {n.label}
-                </a>
+                </Link>
               );
             })}
 
@@ -173,6 +174,9 @@ export default function Navbar() {
               <div className="relative ml-1">
                 <button
                   onClick={() => setMenuOpen((v) => !v)}
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen}
+                  aria-label="Account menu"
                   className="flex items-center gap-2 rounded-full bg-white/10 hover:bg-white/15 pl-1.5 pr-2.5 py-1 transition border border-white/10"
                 >
                   <span
@@ -191,13 +195,13 @@ export default function Navbar() {
                         <p className="text-xs text-slate-500 truncate">{me.email}</p>
                       </div>
                       {isAdmin && (
-                        <a href="/admin" className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-violet-700 hover:bg-violet-50">
+                        <Link href="/admin" className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-violet-700 hover:bg-violet-50">
                           <i className="fa-solid fa-shield-halved w-4 text-center"></i> Admin Panel
-                        </a>
+                        </Link>
                       )}
-                      <a href="/settings" className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50">
+                      <Link href="/settings" className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50">
                         <i className="fa-solid fa-gear w-4 text-center text-slate-400"></i> Settings
-                      </a>
+                      </Link>
                       <button
                         onClick={logout}
                         className="w-full flex items-center gap-2.5 text-left px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 border-t border-slate-100"

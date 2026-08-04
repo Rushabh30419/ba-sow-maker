@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { PageLoader } from "@/components/LoadingSpinner";
+import Link from "next/link";
 
 function AcceptInvitation() {
   const router = useRouter();
@@ -60,9 +61,9 @@ function AcceptInvitation() {
         />
         <p className="text-sm font-semibold text-slate-800">{message}</p>
         {state === "error" && (
-          <a href="/projects" className="mt-5 inline-block text-sm text-violet-600 hover:underline">
+          <Link href="/projects" className="mt-5 inline-block text-sm text-violet-600 hover:underline">
             Go to your projects
-          </a>
+          </Link>
         )}
       </div>
     </main>

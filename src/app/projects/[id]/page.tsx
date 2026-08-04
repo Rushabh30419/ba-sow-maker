@@ -8,6 +8,7 @@ import ChatPanel from "@/components/ChatPanel";
 import DocumentsPanel from "@/components/DocumentsPanel";
 import RichEditor from "@/components/RichEditor";
 import ErrorBoundary from "@/components/ErrorBoundary";
+import Link from "next/link";
 
 interface Step {
   stepKey: string;
@@ -365,9 +366,9 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
         <div className="text-center">
           <i className="fa-solid fa-circle-exclamation text-red-400 text-4xl mb-4"></i>
           <p className="text-red-600 font-semibold text-lg mb-4">Project not found.</p>
-          <a href="/projects" className="text-sm text-violet-600 hover:underline">
+          <Link href="/projects" className="text-sm text-violet-600 hover:underline">
             <i className="fa-solid fa-arrow-left mr-1"></i> Back to Projects
-          </a>
+          </Link>
         </div>
       </main>
     );
@@ -381,9 +382,9 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
         {/* ── Dark sidebar with 3 tabs ─────────────────────────────── */}
         <aside className="w-[340px] shrink-0 sidebar-dark flex flex-col overflow-hidden scroll-accent">
           <div className="px-4 pt-4">
-            <a href="/projects" className="inline-flex items-center gap-1.5 text-xs text-slate-300 hover:text-white transition">
+            <Link href="/projects" className="inline-flex items-center gap-1.5 text-xs text-slate-300 hover:text-white transition">
               <i className="fa-solid fa-arrow-left"></i> Projects
-            </a>
+            </Link>
           </div>
 
           {/* Project header */}

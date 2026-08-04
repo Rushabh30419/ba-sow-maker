@@ -3,6 +3,7 @@
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { SpinnerInline } from "@/components/LoadingSpinner";
+import Link from "next/link";
 
 export default function LoginPage() {
   return (
@@ -105,9 +106,9 @@ function LoginInner() {
 
         <p className="mt-5 text-center text-sm text-white/80">
           No account?{" "}
-          <a href="/register" className="text-white font-semibold underline-offset-4 hover:underline">
+          <Link href="/register" className="text-white font-semibold underline-offset-4 hover:underline">
             Create one
-          </a>
+          </Link>
         </p>
       </div>
     </main>

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { SpinnerInline } from "@/components/LoadingSpinner";
+import Link from "next/link";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -107,9 +108,9 @@ export default function RegisterPage() {
 
         <p className="mt-5 text-center text-sm text-white/80">
           Already have an account?{" "}
-          <a href="/login" className="text-white font-semibold underline-offset-4 hover:underline">
+          <Link href="/login" className="text-white font-semibold underline-offset-4 hover:underline">
             Sign in
-          </a>
+          </Link>
         </p>
       </div>
     </main>

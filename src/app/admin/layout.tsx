@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { SpinnerInline, PageLoader } from "@/components/LoadingSpinner";
+import Link from "next/link";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const [role, setRole] = useState<string | null>(null);
@@ -22,9 +23,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <div className="text-center">
           <i className="fa-solid fa-lock text-red-400 text-4xl mb-4"></i>
           <p className="text-red-600 font-semibold text-lg">Access denied.</p>
-          <a href="/projects" className="text-sm text-violet-600 hover:underline mt-4 inline-block">
+          <Link href="/projects" className="text-sm text-violet-600 hover:underline mt-4 inline-block">
             <i className="fa-solid fa-arrow-left mr-1"></i> Back to Projects
-          </a>
+          </Link>
         </div>
       </main>
     );

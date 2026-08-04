@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { PageLoader, SkeletonBlock } from "@/components/LoadingSpinner";
 import ErrorBoundary from "@/components/ErrorBoundary";
+import Link from "next/link";
 
 interface ProjectRow {
   id: string;
@@ -123,12 +124,12 @@ export default function ProjectsPage() {
                 <h1 className="text-3xl font-bold text-slate-900">Projects</h1>
                 <p className="text-slate-500 mt-1 text-sm">Manage your SOW projects</p>
               </div>
-              <a
+              <Link
                 href="/projects/new"
                 className="brand-btn inline-flex items-center gap-2 rounded-xl px-6 py-2.5 text-sm font-bold"
               >
                 <i className="fa-solid fa-plus"></i> New Project
-              </a>
+              </Link>
             </div>
 
             {/* Search + filter pills */}
@@ -186,12 +187,12 @@ export default function ProjectsPage() {
                     : "Try a different search term or status filter"}
                 </p>
                 {projects.length === 0 && (
-                  <a
+                  <Link
                     href="/projects/new"
                     className="brand-btn inline-flex items-center gap-2 rounded-xl px-6 py-2.5 text-sm font-bold"
                   >
                     <i className="fa-solid fa-plus"></i>Create your first project
-                  </a>
+                  </Link>
                 )}
               </div>
             ) : (
@@ -200,9 +201,8 @@ export default function ProjectsPage() {
                   const status = deriveStatus(p);
                   const pct = Math.min(100, (p.steps.length / 3) * 100);
                   return (
-                    <a
-                      key={p.id}
-                      href={`/projects/${p.id}`}
+                    <Link
+                      key={p.id} href={`/projects/${p.id}`}
                       className="group card card-hover p-5 anim-slide-up relative"
                       style={{ animationDelay: `${idx * 30}ms` }}
                     >
@@ -243,7 +243,7 @@ export default function ProjectsPage() {
                         <i className="fa-regular fa-clock mr-1"></i>
                         Updated {new Date(p.updatedAt).toLocaleDateString()}
                       </p>
-                    </a>
+                    </Link>
                   );
                 })}
               </div>

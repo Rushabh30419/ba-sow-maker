@@ -133,6 +133,12 @@ font metrics from files Next.js does not bundle. Exports are audited: it is the
 moment client material leaves the system. See
 [docs/export-engine.md](docs/export-engine.md).
 
+## UI and accessibility
+
+A visible focus ring, a skip link, reduced-motion support, and `next/link` for
+in-app navigation (every internal link used to reload the whole application).
+See [docs/ui.md](docs/ui.md).
+
 ## Settings
 
 Settings resolve through four layers: workspace, user, platform and code

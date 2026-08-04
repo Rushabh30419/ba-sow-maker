@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SpinnerInline } from "@/components/LoadingSpinner";
 import RichEditor from "@/components/RichEditor";
+import Link from "next/link";
 
 function hasText(html: string): boolean {
   return html.replace(/<[^>]+>/g, "").replace(/&nbsp;/gi, " ").trim().length > 0;
@@ -136,13 +137,13 @@ export default function NewProjectPage() {
       <div className="w-full px-5 py-8 sm:py-10">
         <div className="max-w-3xl mx-auto anim-slide-up">
           {/* Back link */}
-          <a
+          <Link
             href="/projects"
             className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-violet-700 mb-5 transition group"
           >
             <i className="fa-solid fa-arrow-left text-xs group-hover:-translate-x-0.5 transition-transform"></i>
             Back to Projects
-          </a>
+          </Link>
 
           {/* Hero / progress card */}
           <div className="card overflow-hidden">
@@ -378,12 +379,12 @@ export default function NewProjectPage() {
                     </span>
                   )}
                 </button>
-                <a
+                <Link
                   href="/projects"
                   className="text-sm text-slate-500 hover:text-slate-800 font-medium text-center sm:text-left px-3 py-2"
                 >
                   Cancel
-                </a>
+                </Link>
                 {creating && (
                   <div className="flex-1 min-w-[160px]">
                     <div className="progress-track">

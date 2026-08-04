@@ -20,9 +20,17 @@ export default function RootLayout({
     <html lang="en">
       <body>
         <ThemeProvider />
+        <a href="#main" className="skip-link">
+          Skip to content
+        </a>
         <div className="min-h-screen flex flex-col">
           <Navbar />
-          <div className="flex-1">{children}</div>
+          {/* Not a <main>: every page renders its own, and two on a page is
+              invalid. This is only the skip link's landing point, so it takes
+              focus programmatically. */}
+          <div id="main" tabIndex={-1} className="flex-1 outline-none">
+            {children}
+          </div>
         </div>
         <ScrollToTop />
       </body>

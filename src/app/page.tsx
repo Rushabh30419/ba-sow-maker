@@ -1,6 +1,7 @@
 "use client";
 
 import WorkspaceDashboard from "@/components/WorkspaceDashboard";
+import Link from "next/link";
 
 const FEATURES = [
   {
@@ -49,18 +50,18 @@ export default function Home() {
             Work, and a milestone plan — step by step.
           </p>
           <div className="mt-10 flex items-center justify-center gap-4 flex-wrap">
-            <a
+            <Link
               href="/projects/new"
               className="rounded-xl bg-white px-7 py-3.5 text-sm font-bold text-slate-900 hover:shadow-2xl transition-all hover:-translate-y-0.5"
             >
               <i className="fa-solid fa-plus mr-2 text-violet-600"></i>Start a new project
-            </a>
-            <a
+            </Link>
+            <Link
               href="/projects"
               className="rounded-xl border border-white/30 bg-white/5 backdrop-blur px-7 py-3.5 text-sm font-bold text-white hover:bg-white/15 transition-all"
             >
               <i className="fa-solid fa-folder-open mr-2"></i>View projects
-            </a>
+            </Link>
           </div>
 
           {/* Floating doc visuals */}
@@ -126,12 +127,12 @@ export default function Home() {
           <p className="text-white/75 mb-8 max-w-2xl mx-auto">
             Join agencies and freelancers who deliver professional documents with a single brief.
           </p>
-          <a
+          <Link
             href="/projects/new"
             className="inline-block rounded-xl bg-white px-8 py-4 text-sm font-bold text-slate-900 hover:shadow-2xl transition-all hover:-translate-y-0.5"
           >
             <i className="fa-solid fa-rocket mr-2 text-violet-600"></i>Create your first project
-          </a>
+          </Link>
         </div>
       </section>
     </main>

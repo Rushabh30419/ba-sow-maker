@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 
 interface Dashboard {
   tenant: { id: string; name: string; orgId: string; orgName: string };
@@ -217,16 +218,15 @@ export default function WorkspaceDashboard() {
           <div>
             <div className="mb-3 flex items-end justify-between">
               <h2 className="text-lg font-bold text-slate-900">Recent projects</h2>
-              <a href="/projects" className="text-sm font-semibold text-violet-600 hover:underline">
+              <Link href="/projects" className="text-sm font-semibold text-violet-600 hover:underline">
                 View all
-              </a>
+              </Link>
             </div>
 
             <div className="card divide-y divide-slate-100">
               {recentProjects.map((p) => (
-                <a
-                  key={p.id}
-                  href={`/projects/${p.id}`}
+                <Link
+                  key={p.id} href={`/projects/${p.id}`}
                   className="flex items-center justify-between gap-3 p-4 transition hover:bg-slate-50"
                 >
                   <div className="min-w-0">
@@ -238,18 +238,18 @@ export default function WorkspaceDashboard() {
                     </p>
                   </div>
                   <span className={statusBadge(p.status)}>{p.status.replace("_", " ")}</span>
-                </a>
+                </Link>
               ))}
 
               {recentProjects.length === 0 && (
                 <div className="p-10 text-center">
                   <p className="text-sm text-slate-500">No projects in this workspace yet.</p>
-                  <a
+                  <Link
                     href="/projects/new"
                     className="brand-btn mt-4 inline-block rounded-xl px-4 py-2 text-sm font-bold"
                   >
                     Create the first one
-                  </a>
+                  </Link>
                 </div>
               )}
             </div>

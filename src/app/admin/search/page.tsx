@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 
 const NAV = [
   { href: "/admin", label: "Dashboard", icon: "fa-chart-line" },
@@ -68,15 +69,14 @@ export default function SearchSettingsPage() {
     <div className="flex w-full min-h-screen">
       <aside className="w-56 shrink-0 bg-white border-r border-slate-200 flex flex-col">
         <div className="px-4 py-5 border-b border-slate-100">
-          <a href="/admin" className="text-lg font-bold text-ink">
+          <Link href="/admin" className="text-lg font-bold text-ink">
             <i className="fa-solid fa-shield-halved mr-2 text-violet-600"></i>Admin
-          </a>
+          </Link>
         </div>
         <nav className="flex-1 p-2 space-y-0.5">
           {NAV.map((n) => (
-            <a
-              key={n.href}
-              href={n.href}
+            <Link
+              key={n.href} href={n.href}
               className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
                 n.href === "/admin/search"
                   ? "bg-violet-50 text-violet-700"
@@ -85,13 +85,13 @@ export default function SearchSettingsPage() {
             >
               <i className={`fa-solid ${n.icon} w-5 text-center text-slate-400`}></i>
               {n.label}
-            </a>
+            </Link>
           ))}
         </nav>
         <div className="p-3 border-t border-slate-100">
-          <a href="/projects" className="text-xs text-slate-500 hover:text-violet-600">
+          <Link href="/projects" className="text-xs text-slate-500 hover:text-violet-600">
             <i className="fa-solid fa-arrow-left mr-1"></i> Back to app
-          </a>
+          </Link>
         </div>
       </aside>
 

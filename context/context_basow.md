@@ -762,3 +762,35 @@ member's colours over everyone else's is worse than the default.
 Module 21 — UI Polish.
 
 TASK_COMPLETED
+
+## Task: Module 21 — UI Polish
+## Action:
+- Added a global `:focus-visible` ring in `globals.css` covering every
+  interactive element (previously only form inputs had one), a `.skip-link`, and
+  a `prefers-reduced-motion` block. Layout gained the skip link and a
+  `div#main tabIndex={-1}` landing point (not `<main>`: 23 pages render their own).
+- Converted 27 internal anchors across 16 files to `next/link`. Left every
+  `/api/...` anchor alone: those are downloads, not routes.
+- Settings page: `save()` ignored the response and flashed "Saved" on a 400 —
+  now reads the status and shows the server message; the `alert()` for an
+  oversized image became inline `role="alert"` text.
+- Accessible names on the icon-only send button and the account menu button.
+- 599/599 green, tsc clean, build OK.
+## Result:
+Live-verified on port 3007: the served stylesheet contains the focus-visible,
+reduced-motion and skip-link rules; the skip link is the first element in the
+body on every page; /projects /settings /analytics /organizations all render with
+zero runtime errors and all five nav pills; a bad colour on PUT /api/settings
+returns 400 and is now surfaced instead of being swallowed. Browser extension was
+not connected, so verification was HTML/CSS assertions rather than screenshots.
+Test data deleted.
+## Decision:
+Fixed defects rather than restyling. `confirm()` on destructive actions is kept
+deliberately: native, accessible, no dependency, and a hand-rolled modal would be
+more code and less reliable. `alert()` for a validation message is not the same
+thing and had to go. Documented three things still open: no automated a11y test,
+unverified contrast, partial dark mode.
+## Next Step:
+Module 22 — Testing.
+
+TASK_COMPLETED
