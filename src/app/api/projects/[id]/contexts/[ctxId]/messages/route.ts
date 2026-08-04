@@ -90,6 +90,7 @@ async function handlePOST(req: NextRequest, { params }: Ctx) {
   });
 
   const retrieved = await retrieve(content, params.id, {
+    tenantId: ctx.project.tenantId,
     contextId: ctx.id,
     limit: 6,
     userId,

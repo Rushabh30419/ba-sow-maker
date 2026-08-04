@@ -1,36 +1,30 @@
-import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
-import { requireUserId } from "@/lib/auth";
-import { requireProjectAccess } from "@/lib/project-access";
-import { withApiErrors } from "@/lib/api";
+import { route } from "@/lib/api";
+import { deleteDocument, reindexDocument } from "@/lib/knowledge";
+import { audit } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 120;
 
-interface Ctx {
-  params: { id: string; docId: string };
-}
+type Params = { id: string; docId: string };
 
-// Delete a document and its chunks (cascade).
-async function handleDELETE(_req: NextRequest, { params }: Ctx) {
-  let userId: string;
-  try {
-    userId = await requireUserId();
-  } catch {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  await requireProjectAccess(userId, params.id, "document.delete");
+/** Re-extract and re-embed, e.g. after a failure or an embedding model change. */
+export const POST = route<Params>({}, async ({ userId, params }) => ({
+  chunks: (await reindexDocument(userId, params.id, params.docId)).chunks,
+}));
 
-  // Still scoped to the project in the path: a document id from another
-  // project must not be deletable through this route.
-  const doc = await prisma.document.findFirst({
-    where: { id: params.docId, projectId: params.id },
+export const DELETE = route<Params>({}, async ({ userId, params, req }) => {
+  const { filename, tenantId, orgId } = await deleteDocument(userId, params.id, params.docId);
+
+  await audit({
+    action: "document.deleted",
+    actorId: userId,
+    orgId,
+    tenantId,
+    targetType: "document",
+    targetId: params.docId,
+    metadata: { filename },
+    req,
   });
-  if (!doc) return NextResponse.json({ error: "not found" }, { status: 404 });
 
-  await prisma.document.delete({ where: { id: doc.id } });
-  return NextResponse.json({ ok: true });
-}
-
-// Wrapped so a thrown AppError from an authorisation guard becomes its
-// proper status rather than an unhandled 500.
-export const DELETE = withApiErrors(handleDELETE);
+  return { ok: true };
+});

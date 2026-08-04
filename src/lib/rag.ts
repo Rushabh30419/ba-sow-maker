@@ -7,8 +7,12 @@ import { embed, embedOne, toVectorLiteral } from "./embeddings";
 //  - chunkText:     split a document into overlapping windows.
 //  - indexDocument: embed every chunk and store the vectors (raw SQL, because
 //                   Prisma has no native vector type).
-//  - retrieve:      cosine-nearest chunks for a query, scoped to a project
-//                   (and optionally a single chat context).
+//  - retrieve:      cosine-nearest chunks for a query, scoped to a tenant and
+//                   a project (and optionally a single chat context).
+//
+//  The similarity search is raw SQL and therefore bypasses every application
+//  guard, so the tenant filter is a required argument rather than an optional
+//  one.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const CHUNK_SIZE = 1200; // characters
@@ -83,11 +87,22 @@ export interface RetrievedChunk {
  * Cosine-nearest chunks for a query within a project. When contextId is given,
  * results are limited to documents in that chat context (plus project-wide docs
  * that have no context).
+ *
+ * `tenantId` is REQUIRED, not optional. This is the raw-SQL path, so it sits
+ * outside every guard the rest of the codebase relies on; making the scope a
+ * mandatory argument means a caller that forgets it fails to compile rather
+ * than silently searching across tenants. It is why document_chunks carries a
+ * denormalised tenant_id at all.
  */
 export async function retrieve(
   query: string,
   projectId: string,
-  opts: { contextId?: string | null; limit?: number; userId?: string } = {}
+  opts: {
+    tenantId: string;
+    contextId?: string | null;
+    limit?: number;
+    userId?: string;
+  }
 ): Promise<RetrievedChunk[]> {
   const limit = opts.limit ?? 6;
   let qvec: number[];
@@ -105,7 +120,8 @@ export async function retrieve(
            (c.embedding <=> ${qLiteral}::vector) AS distance
     FROM document_chunks c
     JOIN documents d ON d.id = c.document_id
-    WHERE c.project_id = ${projectId}
+    WHERE c.tenant_id = ${opts.tenantId}
+      AND c.project_id = ${projectId}
       AND (${opts.contextId ?? null}::text IS NULL
            OR c.context_id = ${opts.contextId ?? null}
            OR c.context_id IS NULL)

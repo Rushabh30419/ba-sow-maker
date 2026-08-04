@@ -416,3 +416,34 @@ TASK_COMPLETED
 ## Next Step: Module 11 Knowledge — document upload, extraction and RAG indexing brought onto the service pattern with tenant-scoped retrieval.
 
 TASK_COMPLETED
+
+## Task: Module 11 — Knowledge
+## Action:
+- Added `src/lib/knowledge.ts`: listDocuments / uploadDocument / reindexDocument /
+  deleteDocument, all behind `requireProjectAccess`. Documents inherit the
+  project's org+tenant. Upload validation: empty, 15 MB, extension allow-list,
+  contextId must belong to the project.
+- Rewrote `/api/projects/[id]/documents` and `[docId]` onto the `route()` factory
+  with `document.uploaded` / `document.deleted` audit entries (filenames only).
+- Made `retrieve()` take a REQUIRED `tenantId` and filter `c.tenant_id` in the
+  raw SQL; updated all four call sites.
+- Fixed two more ownership-vs-membership defects in `job-runner.ts` (`findUnique`
+  by id, not by `{id, userId}`).
+- Tests: `knowledge.test.ts` (24), `rag-scope.test.ts` (6). 357/357 green,
+  `tsc --noEmit` clean, `next build` compiled.
+## Result:
+Verified live on port 3007 against a throwaway account: `.exe` -> 400,
+empty file -> 400, `.md` with embeddings down -> 201 `status: "failed"` with the
+reason on the row, `.md` with embeddings up -> 201 `status: "ready"`,
+`chunkCount: 1`. `document_chunks.tenant_id` carried the project's tenant. A chat
+message returned an answer citing `brief.md`, proving index -> retrieve end to
+end. Test accounts and orgs deleted; DB back to 1 user / 1 org / 34 projects.
+## Decision:
+A processing failure records itself on the document and still returns 201. The
+file is stored and the reason is answerable; a 500 would lose both. `tenantId` is
+a required argument rather than an optional one so a forgetful caller fails to
+compile instead of searching across tenants.
+## Next Step:
+Module 12 — AI Engine.
+
+TASK_COMPLETED

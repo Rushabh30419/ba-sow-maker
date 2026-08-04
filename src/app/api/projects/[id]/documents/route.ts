@@ -1,114 +1,58 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma, serialize } from "@/lib/prisma";
-import { requireUserId } from "@/lib/auth";
-import { extractText } from "@/lib/extract";
-import { indexDocument } from "@/lib/rag";
-import { scopeOfProject } from "@/lib/tenancy";
-import { requireProjectAccess } from "@/lib/project-access";
-import { withApiErrors } from "@/lib/api";
+import { route } from "@/lib/api";
+import { listDocuments, uploadDocument, MAX_UPLOAD_BYTES } from "@/lib/knowledge";
+import { audit } from "@/lib/audit";
+import { BadRequestError, PayloadTooLargeError } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
-interface Ctx {
-  params: { id: string };
-}
+type Params = { id: string };
 
-const MAX_BYTES = 15 * 1024 * 1024; // 15 MB
+export const GET = route<Params>({}, async ({ userId, params, query }) => ({
+  documents: await listDocuments(userId, params.id, { contextId: query.contextId || null }),
+}));
 
-// List documents for a project (optionally filtered by context).
-async function handleGET(req: NextRequest, { params }: Ctx) {
-  let userId: string;
-  try {
-    userId = await requireUserId();
-  } catch {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+// Multipart, so the body is read here rather than through the factory's JSON
+// schema. The size is checked twice: the declared length before buffering, and
+// the real length after, since Content-Length is client-supplied.
+export const POST = route<Params>({ rateLimit: { limit: 60, windowSeconds: 3600 } }, async ({
+  req,
+  userId,
+  params,
+}) => {
+  const declared = Number(req.headers.get("content-length") || 0);
+  if (declared > MAX_UPLOAD_BYTES + 1024 * 1024) {
+    throw new PayloadTooLargeError("That file is larger than 15 MB.");
   }
-  await requireProjectAccess(userId, params.id, "document.read");
 
-  const contextId = req.nextUrl.searchParams.get("contextId");
-  const docs = await prisma.document.findMany({
-    where: { projectId: params.id, ...(contextId ? { contextId } : {}) },
-    orderBy: { createdAt: "desc" },
-    select: {
-      id: true,
-      filename: true,
-      mimeType: true,
-      source: true,
-      bytes: true,
-      status: true,
-      error: true,
-      contextId: true,
-      createdAt: true,
-      _count: { select: { chunks: true } },
-    },
-  });
-  return NextResponse.json({ documents: serialize(docs) });
-}
-
-// Upload a document: extract text, store it, embed + index for RAG.
-async function handlePOST(req: NextRequest, { params }: Ctx) {
-  let userId: string;
-  try {
-    userId = await requireUserId();
-  } catch {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  await requireProjectAccess(userId, params.id, "document.create");
-
-  const form = await req.formData().catch(() => null);
-  if (!form) return NextResponse.json({ error: "expected multipart form" }, { status: 400 });
+  const form = await (req as NextRequest).formData().catch(() => null);
+  if (!form) throw new BadRequestError("Expected a multipart form upload.");
 
   const file = form.get("file");
-  const source = form.get("source") ? String(form.get("source")) : null;
-  const contextId = form.get("contextId") ? String(form.get("contextId")) : null;
+  if (!(file instanceof File)) throw new BadRequestError("No file was provided.");
 
-  if (!(file instanceof File)) {
-    return NextResponse.json({ error: "no file provided" }, { status: 400 });
-  }
-  if (file.size > MAX_BYTES) {
-    return NextResponse.json({ error: "file too large (max 15 MB)" }, { status: 413 });
-  }
-
-  const buffer = Buffer.from(await file.arrayBuffer());
-
-  // Create the row first so the UI can show it as "processing".
-  const scope = await scopeOfProject(userId, params.id);
-  const doc = await prisma.document.create({
-    data: {
-      orgId: scope.orgId,
-      tenantId: scope.tenantId,
-      projectId: params.id,
-      userId,
-      contextId,
-      filename: file.name,
-      mimeType: file.type || null,
-      source,
-      bytes: file.size,
-      status: "processing",
-    },
+  const { document, chunks } = await uploadDocument(userId, params.id, {
+    filename: file.name,
+    mimeType: file.type || null,
+    bytes: Buffer.from(await file.arrayBuffer()),
+    source: form.get("source") ? String(form.get("source")) : null,
+    contextId: form.get("contextId") ? String(form.get("contextId")) : null,
   });
 
-  try {
-    const text = await extractText(buffer, file.name, file.type);
-    if (!text.trim()) throw new Error("No extractable text found in this file.");
-    await prisma.document.update({ where: { id: doc.id }, data: { text } });
-    const chunks = await indexDocument(doc.id, { userId, projectId: params.id });
-    await prisma.document.update({ where: { id: doc.id }, data: { status: "ready" } });
-    return NextResponse.json({
-      document: serialize({ ...doc, status: "ready", chunks }),
-    });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "processing failed";
-    await prisma.document.update({
-      where: { id: doc.id },
-      data: { status: "failed", error: message.slice(0, 500) },
-    });
-    return NextResponse.json({ error: message }, { status: 422 });
-  }
-}
+  await audit({
+    action: "document.uploaded",
+    actorId: userId,
+    targetType: "document",
+    targetId: document.id,
+    metadata: {
+      filename: document.filename,
+      bytes: document.bytes,
+      status: document.status,
+      chunks,
+    },
+    req,
+  });
 
-// Wrapped so a thrown AppError from an authorisation guard becomes its
-// proper status rather than an unhandled 500.
-export const GET = withApiErrors(handleGET);
-export const POST = withApiErrors(handlePOST);
+  return NextResponse.json({ document, chunks }, { status: 201 });
+});

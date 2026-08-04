@@ -53,7 +53,10 @@ export async function startFullFlowJob(
   jobMeta.set(jobId, { projectId, userId });
 
   try {
-    const project = await prisma.project.findFirst({ where: { id: projectId, userId } });
+    // Authorisation happened at the route boundary, which required
+    // generation.run for this project. Re-filtering by userId here would break
+    // the run for any workspace colleague who is not the project's creator.
+    const project = await prisma.project.findUnique({ where: { id: projectId } });
     if (!project) throw new Error("Project not found");
 
     let docTypes = await prisma.documentType.findMany({
@@ -72,7 +75,11 @@ export async function startFullFlowJob(
     let webContext = "";
     try {
       const query = `${project.name}\n${requirementsText}`.slice(0, 2000);
-      const chunks = await retrieve(query, project.id, { limit: 8, userId });
+      const chunks = await retrieve(query, project.id, {
+        tenantId: project.tenantId,
+        limit: 8,
+        userId,
+      });
       ragContext = formatContext(chunks);
     } catch {}
     if (useWebSearch) {
@@ -278,7 +285,10 @@ export async function runSingleStep(opts: {
   jobMeta.set(tempJobId, { projectId, userId });
 
   try {
-    const project = await prisma.project.findFirst({ where: { id: projectId, userId } });
+    // Authorisation happened at the route boundary, which required
+    // generation.run for this project. Re-filtering by userId here would break
+    // the run for any workspace colleague who is not the project's creator.
+    const project = await prisma.project.findUnique({ where: { id: projectId } });
     if (!project) throw new Error("Project not found");
 
     const docType = await prisma.documentType.findUnique({ where: { key: stepKey } });
@@ -293,7 +303,11 @@ export async function runSingleStep(opts: {
     let webContext = "";
     try {
       const query = `${project.name}\n${updateNote || requirementsText}`.slice(0, 2000);
-      const chunks = await retrieve(query, projectId, { limit: 6, userId });
+      const chunks = await retrieve(query, projectId, {
+        tenantId: project.tenantId,
+        limit: 6,
+        userId,
+      });
       ragContext = formatContext(chunks);
     } catch {}
     if (useWebSearch) {

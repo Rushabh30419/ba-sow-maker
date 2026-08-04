@@ -107,6 +107,16 @@ Enforcement on the project-scoped routes is in
 row ownership; they now resolve the caller's capabilities for the project's
 workspace.
 
+## Knowledge base
+
+Per-project document upload, extraction and pgvector indexing. Uploads are
+validated (15 MB, extension allow-list, context must belong to the project) and
+a processing failure is recorded on the row rather than thrown away, so a
+document that is not being retrieved says why. `retrieve()` takes a **required**
+`tenantId` and filters on it in the SQL, because the similarity search is raw SQL
+and sits outside every application guard. See
+[docs/knowledge.md](docs/knowledge.md).
+
 ## Users
 
 Profile, password and "sign out everywhere" live on `/settings`. Platform

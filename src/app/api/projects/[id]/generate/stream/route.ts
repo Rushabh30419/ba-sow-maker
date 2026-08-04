@@ -78,7 +78,11 @@ async function handlePOST(req: NextRequest, { params }: Ctx) {
   let ragContext = "";
   try {
     const query = `${project.name}\n${updateNote || requirementsText}`.slice(0, 2000);
-    const chunks = await retrieve(query, project.id, { limit: 6, userId });
+    const chunks = await retrieve(query, project.id, {
+      tenantId: project.tenantId,
+      limit: 6,
+      userId,
+    });
     ragContext = formatContext(chunks);
   } catch {}
 
