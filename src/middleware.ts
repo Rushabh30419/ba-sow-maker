@@ -8,7 +8,7 @@ import { SESSION_COOKIE } from "@/lib/auth-constants";
 // that path (me, tenant, password, sessions) are session-only, and a blanket
 // prefix would wave them through here. They would still be rejected by the
 // route handler itself, but defence belongs at both layers.
-const PUBLIC_PATHS = ["/login", "/register"];
+const PUBLIC_PATHS = ["/", "/login", "/register", "/invitations/accept"];
 const PUBLIC_APIS = [
   "/api/auth/login",
   "/api/auth/register",
