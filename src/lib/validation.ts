@@ -227,6 +227,13 @@ export const updateContextSchema = z.object({
   name: z.string().trim().min(1, "Name is required.").max(200),
 });
 
+export const updateBillingSchema = z.object({
+  plan: z.string().trim().min(1).max(50).optional(),
+  // Null is meaningful: it clears the override and returns to the plan default.
+  monthlyCostLimitUsd: z.number().min(0).max(1_000_000).nullable().optional(),
+  billingEmail: z.string().trim().email().max(320).nullable().optional(),
+});
+
 export const markNotificationsReadSchema = z.object({
   ids: z.array(z.string().uuid()).max(200).optional(),
 });

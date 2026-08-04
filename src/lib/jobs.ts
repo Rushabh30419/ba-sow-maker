@@ -3,6 +3,7 @@ import { requireProjectAccess } from "./project-access";
 import { logger } from "./logger";
 import { BadRequestError, ConflictError, NotFoundError } from "./errors";
 import { notify } from "./notifications";
+import { assertWithinBudget } from "./billing";
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Background job state.
@@ -127,6 +128,9 @@ export async function createJob(
   input: CreateJobInput
 ) {
   const { project } = await requireProjectAccess(userId, projectId, "generation.run");
+
+  // Refused before the run starts, not after the first provider bill.
+  await assertWithinBudget(project.orgId);
 
   const running = await runningJobFor(projectId);
   if (running) {

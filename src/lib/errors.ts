@@ -16,6 +16,7 @@ export type ErrorCode =
   | "conflict"
   | "rate_limited"
   | "payload_too_large"
+  | "payment_required"
   | "upstream_error"
   | "internal_error";
 
@@ -113,6 +114,12 @@ export class RateLimitError extends AppError {
       code: "rate_limited",
       headers: { "Retry-After": String(Math.max(1, Math.ceil(retryAfterSeconds))) },
     });
+  }
+}
+
+export class PaymentRequiredError extends AppError {
+  constructor(message = "Spending limit reached.") {
+    super(message, { status: 402, code: "payment_required", expose: true });
   }
 }
 

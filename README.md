@@ -133,6 +133,13 @@ font metrics from files Next.js does not bundle. Exports are audited: it is the
 moment client material leaves the system. See
 [docs/export-engine.md](docs/export-engine.md).
 
+## Billing
+
+There is no payment provider connected. What exists is the part that is load
+bearing without one: a monthly ceiling on provider spend per organization,
+enforced with a 402 before a run, a generation or a chat turn spends money. A
+limit of 0 pauses an organization. See [docs/billing.md](docs/billing.md).
+
 ## Analytics
 
 `/analytics` breaks a workspace's provider spend down by day, model, call type

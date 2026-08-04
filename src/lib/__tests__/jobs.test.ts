@@ -13,8 +13,12 @@ const db = {
 
 const requireProjectAccess = vi.fn();
 const notify = vi.fn();
+const assertWithinBudget = vi.fn();
 
 vi.mock("../notifications", () => ({ notify: (i: unknown) => notify(i) }));
+vi.mock("../billing", () => ({
+  assertWithinBudget: (o: string) => assertWithinBudget(o),
+}));
 vi.mock("../prisma", () => ({ prisma: db, serialize: <T>(v: T) => v }));
 vi.mock("../project-access", () => ({
   requireProjectAccess: (u: string, p: string, c: string) => requireProjectAccess(u, p, c),
@@ -51,6 +55,7 @@ beforeEach(() => {
     tenantId: "tenant-1",
   });
   notify.mockReset().mockResolvedValue(undefined);
+  assertWithinBudget.mockReset().mockResolvedValue(undefined);
   process.env.LOG_LEVEL = "silent";
 });
 
@@ -113,6 +118,18 @@ describe("createJob", () => {
       projectId: "p1",
       status: "queued",
     });
+  });
+
+  it("checks the organization's budget before starting, not after the first bill", async () => {
+    await createJob("u", "p1", { provider: "zai" });
+    expect(assertWithinBudget).toHaveBeenCalledWith("org-1");
+  });
+
+  it("does not create a run when the budget is exhausted", async () => {
+    assertWithinBudget.mockRejectedValue(new Error("Spending limit reached."));
+
+    await expect(createJob("u", "p1", { provider: "zai" })).rejects.toThrow(/limit/);
+    expect(db.generationJob.create).not.toHaveBeenCalled();
   });
 
   it("refuses a second run on a project that already has one", async () => {

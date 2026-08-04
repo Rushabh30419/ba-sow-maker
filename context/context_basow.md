@@ -683,3 +683,38 @@ unparseable date must not silently widen the query to the whole table.
 Module 19 — Billing.
 
 TASK_COMPLETED
+
+## Task: Module 19 — Billing
+## Action:
+- Migration `20260804120000_billing_limits`: `organizations.monthly_cost_limit_usd`
+  (Decimal 10,2) and `billing_email`. down.sql included.
+- Added `src/lib/billing.ts`: PLANS (free $5 / pro $100 / enterprise unlimited),
+  `effectiveLimit`, `monthToDateSpend` (60s cache), `assertWithinBudget`,
+  `getBillingSummary`, `updateBilling`, `changedBillingFields`.
+- Added `PaymentRequiredError` (402) and the `payment_required` error code.
+- Enforcement at the three spending points: `createJob`, `runSingleStep`,
+  `sendMessage`.
+- Route `/api/organizations/[orgId]/billing` (GET/PATCH) + `org.billing_changed`
+  audit recording field names and the resulting plan, never values.
+- Page `/organizations/[orgId]/billing`.
+- Tests: `billing.test.ts` (35) + 4 in jobs/chat. 578/578 green, tsc clean,
+  build OK.
+## Result:
+Live-verified on port 3007: limit 0 refused generate, full-flow and chat with 402
+naming the limit; clearing the override returned to the $5 plan default and
+unblocked generation immediately (cache invalidated, not after 60s); spend then
+read 0.004803 with remaining 4.995197; enterprise removed the ceiling
+(limit/remaining/percent all null); unknown plan 400, negative limit 400, bad
+email 400; three audit rows carrying field names only. Test data deleted.
+## Decision:
+No payment provider is connected and none was stubbed: a fake checkout would look
+like a paid product that cannot take money. A null limit override means "plan
+default", not "unlimited", so nobody can remove their own ceiling by clearing a
+field; unlimited is a property of the enterprise plan only. FIXED IN TESTING: the
+summary read the cached hot-path spend and displayed $0.00 above a breakdown
+listing real spend — it now sums the same groupBy the breakdown uses, so the two
+numbers on one screen cannot disagree.
+## Next Step:
+Module 20 — Settings.
+
+TASK_COMPLETED

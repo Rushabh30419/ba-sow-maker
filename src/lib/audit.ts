@@ -27,6 +27,7 @@ export type AuditAction =
   | "org.created"
   | "org.updated"
   | "org.deleted"
+  | "org.billing_changed"
   | "tenant.created"
   | "tenant.updated"
   | "tenant.deleted"

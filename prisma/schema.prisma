@@ -61,8 +61,15 @@ model Organization {
   id        String       @id @default(uuid())
   name      String
   slug      String       @unique
-  /// Billing plan key. The billing module owns its meaning; "free" until then.
+  /// Billing plan key. See PLANS in src/lib/billing.ts.
   plan      String       @default("free")
+  /// Overrides the plan's default monthly ceiling when set. Null means "use the
+  /// plan default", which is not the same as unlimited: only the enterprise
+  /// plan is unlimited.
+  monthlyCostLimitUsd Decimal? @map("monthly_cost_limit_usd") @db.Decimal(10, 2)
+  /// Where invoices would go. Separate from any member's login address, since
+  /// billing contact and account owner are routinely different people.
+  billingEmail        String?  @map("billing_email")
   status    EntityStatus @default(ACTIVE)
   /// Set when an organization was created automatically for a pre-existing
   /// user during the multi-tenancy migration. Personal orgs are never listed

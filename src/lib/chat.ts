@@ -10,6 +10,7 @@ import { stripHtml } from "./extract";
 import { logger } from "./logger";
 import { BadRequestError, NotFoundError } from "./errors";
 import { PROMPT_LIMITS, truncate, joinWithinBudget } from "./prompt-budget";
+import { assertWithinBudget } from "./billing";
 
 export { PROMPT_LIMITS, truncate };
 
@@ -234,6 +235,8 @@ export async function sendMessage(
   await requireProjectAccess(userId, projectId, "chat.use");
   const ctx = await contextInProject(projectId, contextId);
   const project = ctx.project;
+
+  await assertWithinBudget(project.orgId);
 
   const providerKey = project.provider || availableProviders()[0]?.key;
   if (!providerKey) {

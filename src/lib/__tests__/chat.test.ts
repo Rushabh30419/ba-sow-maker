@@ -17,7 +17,11 @@ const complete = vi.fn();
 const retrieve = vi.fn();
 const runWebResearch = vi.fn();
 const recordUsage = vi.fn();
+const assertWithinBudget = vi.fn();
 
+vi.mock("../billing", () => ({
+  assertWithinBudget: (o: string) => assertWithinBudget(o),
+}));
 vi.mock("../prisma", () => ({ prisma: db, serialize: <T>(v: T) => v }));
 vi.mock("../project-access", () => ({
   requireProjectAccess: (u: string, p: string, c: string) => requireProjectAccess(u, p, c),
@@ -96,6 +100,7 @@ beforeEach(() => {
   db.chatMessage.create.mockResolvedValue({ id: "m1" });
   db.chatMessage.findMany.mockResolvedValue([]);
   db.projectStep.findMany.mockResolvedValue([]);
+  assertWithinBudget.mockReset().mockResolvedValue(undefined);
   process.env.LOG_LEVEL = "silent";
 });
 
@@ -270,6 +275,18 @@ describe("sendMessage", () => {
     await expect(sendMessage("u", "p1", "ctx-x", { content: "hi" })).rejects.toBeInstanceOf(
       NotFoundError
     );
+  });
+
+  it("checks the organization's budget before spending on a provider call", async () => {
+    await sendMessage("u", "p1", "ctx-1", { content: "hi" });
+    expect(assertWithinBudget).toHaveBeenCalledWith("org-1");
+  });
+
+  it("does not call the provider when the budget is exhausted", async () => {
+    assertWithinBudget.mockRejectedValue(new Error("Spending limit reached."));
+
+    await expect(sendMessage("u", "p1", "ctx-1", { content: "hi" })).rejects.toThrow(/limit/);
+    expect(complete).not.toHaveBeenCalled();
   });
 
   it("caps the retrieval query, which the embeddings model cannot take whole", async () => {

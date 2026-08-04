@@ -10,6 +10,7 @@ import { stripHtml } from "./extract";
 import { runWebResearch } from "./websearch";
 import { joinWithinBudget, PROMPT_LIMITS } from "./prompt-budget";
 import { saveStepVersion } from "./deliverables";
+import { assertWithinBudget } from "./billing";
 import {
   registerRun,
   unregisterRun,
@@ -233,6 +234,8 @@ export async function runSingleStep(opts: {
     // the run for any workspace colleague who is not the project's creator.
     const project = await prisma.project.findUnique({ where: { id: projectId } });
     if (!project) throw new NotFoundError("Project not found.");
+
+    await assertWithinBudget(project.orgId);
 
     const docType = await prisma.documentType.findUnique({ where: { key: stepKey } });
     if (!docType || !docType.enabled) {
