@@ -43,71 +43,148 @@ function LoginInner() {
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-paper px-4 py-10">
-      <div className="w-full max-w-md anim-slide-up">
-        <div className="text-center mb-6">
-          <div className="mx-auto h-14 w-14 rounded-lg flex items-center justify-center text-white text-2xl shadow-md mb-3 brand-bg">
-            <i className="fa-solid fa-file-contract"></i>
-          </div>
-          <h1 className="font-serif text-2xl font-semibold text-primary">Welcome back</h1>
-          <p className="text-sm text-muted">Sign in to your workspace</p>
+    <div className="min-h-screen flex">
+      {/* ── Left panel ─────────────────────────────── */}
+      <div className="hidden lg:flex lg:w-1/2 bg-[var(--brand-primary)] relative overflow-hidden">
+        {/* Grid pattern */}
+        <div className="absolute inset-0 opacity-5">
+          <div className="absolute inset-0" style={{
+            backgroundImage: 'linear-gradient(rgba(255,255,255,.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.1) 1px, transparent 1px)',
+            backgroundSize: '48px 48px'
+          }} />
         </div>
 
-        <form onSubmit={submit} className="card p-6 space-y-4">
-          {error && (
-            <div className="rounded-lg border border-[var(--danger)]/30 bg-[var(--danger)]/5 px-3 py-2.5 text-sm text-[var(--danger)]" role="alert">
-              <i className="fa-solid fa-circle-exclamation mr-1.5"></i>
-              {error}
-            </div>
-          )}
-          <label className="block">
-            <span className="text-sm font-medium text-primary">Email</span>
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="mt-1 input-base"
-              placeholder="you@company.com"
-              id="login-email"
-            />
-          </label>
-          <label className="block">
-            <span className="text-sm font-medium text-primary">Password</span>
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 input-base"
-              placeholder="••••••••"
-              id="login-password"
-            />
-          </label>
-          <button
-            type="submit"
-            disabled={busy}
-            className="brand-btn w-full rounded-lg px-4 py-3 text-sm font-medium"
-          >
-            {busy ? (
-              <span className="inline-flex items-center gap-2">
-                <SpinnerInline /> Signing in...
+        <div className="relative z-10 flex flex-col justify-between p-12 w-full">
+          <div>
+            <Link href="/" className="inline-flex items-center gap-2.5 group">
+              <span className="h-10 w-10 rounded-lg bg-white/10 flex items-center justify-center text-white backdrop-blur-sm group-hover:bg-white/15 transition-colors">
+                <i className="fa-solid fa-file-contract"></i>
               </span>
-            ) : (
-              <>
-                <i className="fa-solid fa-right-to-bracket mr-1.5"></i>Sign in
-              </>
-            )}
-          </button>
-        </form>
+              <span className="font-serif text-xl font-semibold text-white">BA SOW Maker</span>
+            </Link>
+          </div>
 
-        <p className="mt-5 text-center text-sm text-muted">
-          No account?{" "}
-          <Link href="/register" className="font-medium text-[var(--brand-secondary)] underline-offset-4 hover:underline">
-            Create one
-          </Link>
-        </p>
+          <div className="space-y-8">
+            <div>
+              <p className="text-xs font-mono uppercase tracking-widest text-[var(--brand-accent)] font-medium mb-3">
+                Welcome back
+              </p>
+              <h1 className="font-serif text-4xl font-semibold text-white leading-tight mb-4">
+                Sign in to your<br />workspace
+              </h1>
+              <p className="text-white/50 text-sm leading-relaxed max-w-sm">
+                Access your projects, generate deliverables, and collaborate with your team.
+              </p>
+            </div>
+
+            <div className="space-y-3">
+              {[
+                "Generate SOWs in minutes, not hours",
+                "AI-powered technical question sets",
+                "Export to DOCX, PDF, or Markdown",
+              ].map((item) => (
+                <div key={item} className="flex items-center gap-3 text-sm text-white/60">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[var(--brand-accent)] shrink-0" />
+                  {item}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <p className="text-xs text-white/30">
+            © {new Date().getFullYear()} BA SOW Maker
+          </p>
+        </div>
       </div>
-    </main>
+
+      {/* ── Right panel (form) ─────────────────────── */}
+      <div className="flex-1 flex items-center justify-center p-6 sm:p-12 bg-paper">
+        <div className="w-full max-w-md anim-fade-in">
+          {/* Mobile brand */}
+          <div className="lg:hidden mb-10">
+            <Link href="/" className="inline-flex items-center gap-2.5">
+              <span className="h-10 w-10 rounded-lg bg-[var(--brand-primary)] flex items-center justify-center text-white">
+                <i className="fa-solid fa-file-contract"></i>
+              </span>
+              <span className="font-serif text-xl font-semibold text-primary">BA SOW Maker</span>
+            </Link>
+          </div>
+
+          <div className="mb-8">
+            <h2 className="font-serif text-2xl font-semibold text-primary mb-2">Sign in</h2>
+            <p className="text-sm text-muted">
+              Enter your credentials to access your workspace
+            </p>
+          </div>
+
+          <form onSubmit={submit} className="space-y-5">
+            {error && (
+              <div className="rounded-lg border border-[var(--danger)]/20 bg-[var(--danger)]/5 px-4 py-3 text-sm text-[var(--danger)]" role="alert">
+                <div className="flex items-center gap-2">
+                  <i className="fa-solid fa-circle-exclamation text-xs" />
+                  {error}
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <label htmlFor="login-email" className="block text-sm font-medium text-primary">
+                Email address
+              </label>
+              <input
+                id="login-email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="input-base"
+                placeholder="you@company.com"
+                autoComplete="email"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label htmlFor="login-password" className="block text-sm font-medium text-primary">
+                  Password
+                </label>
+                {/* TODO: Add forgot password link */}
+              </div>
+              <input
+                id="login-password"
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="input-base"
+                placeholder="••••••••"
+                autoComplete="current-password"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full rounded-lg bg-[var(--brand-primary)] px-5 py-3.5 text-sm font-semibold text-white shadow-sm hover:brightness-110 hover:-translate-y-0.5 transition-all disabled:opacity-50 disabled:pointer-events-none"
+            >
+              {busy ? (
+                <span className="inline-flex items-center justify-center gap-2">
+                  <SpinnerInline /> Signing in...
+                </span>
+              ) : (
+                "Sign in to workspace"
+              )}
+            </button>
+          </form>
+
+          <p className="mt-8 text-center text-sm text-muted">
+            Don&apos;t have an account?{" "}
+            <Link href="/register" className="font-semibold text-[var(--brand-secondary)] hover:text-[var(--brand-primary)] transition-colors">
+              Create one free
+            </Link>
+          </p>
+        </div>
+      </div>
+    </div>
   );
 }
