@@ -1,41 +1,43 @@
 # BA SOW Maker
 
-An AI BA assistant that turns raw project requirements into **Senior-BA-grade**
-deliverables, one step at a time:
+An AI business analysis assistant. Feed it raw project requirements and it
+produces Senior-BA-grade deliverables: technical questions, a statement of work,
+milestones, architecture notes, estimates, risks and a proposal, each grounded in
+the project's own uploaded reference material.
 
-1. **Technical Questions** — only the important, unclear *technical* points a
-   developer must have answered before building. Grouped by area, selectable, copyable.
-2. **Statement of Work** — in the original reference format (scope, exclusions,
-   client responsibilities, risks, acceptance criteria, failure workflows).
-3. **Milestones** — phased delivery plan with deliverables, exit criteria and estimates.
-
-It now also includes **multi-user accounts**, a per-project **RAG knowledge base**
-(document upload + pgvector embeddings), and a **RAG-grounded chat** with multiple
-user-named contexts. Deliverables download as **Word `.docx`** (per step or full
-pack), branded with the user's logo and colors, and never contain em dashes.
+It is a multi-tenant application. Work belongs to a **workspace** inside an
+**organization**, not to whoever happened to create it, so a colleague sees the
+same projects, the same knowledge base and the same branding.
 
 ## Features
 
-- **Multi-user auth** — email + password (bcrypt) with signed JWT cookie sessions.
-  Every user has their own projects, settings, branding, documents and chats.
-- **Per-user AI instructions** — customize the system persona used for all
-  generation and chat. If you don't, a strong Senior-BA default is used.
-- **Branding** — upload a logo, set primary/secondary/accent colors and app name.
-  Applied across the UI (live) and to every exported `.docx`.
-- **RAG knowledge base** — upload PDF / DOCX / TXT / MD / CSV / JSON / HTML per
-  project. Text is extracted, chunked and embedded into **pgvector**. Generation
-  and chat retrieve the most relevant chunks to stay grounded.
-- **Chat with named contexts** — create any number of free-form contexts (call
-  them whatever you like). Each has its own message history and can have its own
-  uploaded documents. Answers cite the source documents.
-- **Step-by-step deliverables** — generate Questions, SOW and Milestones; regenerate
-  with a clear loading state; full version history per step.
-- **Word export** — any deliverable or the whole pack, branded, as `.docx`.
-- **Rich text editor** — TipTap WYSIWYG for the project brief and requirements.
+- **Organizations and workspaces** — two layers of tenancy. Members, roles and
+  token-based invitations. Every project, document and conversation belongs to a
+  workspace.
+- **Capability-based permissions** — one declarative matrix decides everything.
+  Organization role and workspace role are unioned; a workspace role never grants
+  an organization capability.
+- **Deliverables with history** — eight configurable document types. Generate
+  one at a time, stream it, or run the whole flow as a background job. Every save
+  appends a version and any version can be restored.
+- **Per-project knowledge base** — upload PDF / DOCX / TXT / MD / CSV / JSON /
+  HTML. Text is extracted, chunked and embedded into **pgvector**. Generation and
+  chat retrieve the most relevant chunks, scoped to the workspace in the SQL
+  itself.
+- **Chat with named contexts** — any number of conversations per project, each
+  with its own history and documents. Answers cite their sources.
+- **Export** — any deliverable or the whole pack as `.docx`, `.pdf` or `.md`,
+  branded with the **workspace's** logo and colours, and never containing em
+  dashes.
 - **Pluggable AI providers** — z.ai, MiniMax, DeepSeek, OpenRouter, Groq, OpenAI,
-  Anthropic. A provider appears only when its API key is set in env.
-- **PostgreSQL + pgvector via Prisma** — users, projects, steps, versions,
-  documents, chunks, chat contexts and messages.
+  Anthropic. A provider appears only when its API key is set. Transient failures
+  are retried; a timeout is not.
+- **Usage, cost and spend limits** — every call is priced and attributed. Break
+  spend down by day, model, call type and project, and cap it per organization
+  with a monthly ceiling enforced *before* the money is spent.
+- **Audit log** — who did what, when, from where. Field names, never values.
+- **Notifications** — a run finished, a run failed, a document could not be
+  processed.
 
 ## Stack
 
@@ -70,170 +72,50 @@ Just the database (and run the app on your host):
 docker compose up -d db
 cp .env.example .env.local      # DATABASE_URL points at 127.0.0.1:15432
 npm install
-npm run db:push
+npm run db:deploy               # migrations, not db push
 npm run dev                     # http://localhost:3000
 ```
 
-## Authentication
+## How it works
 
-Email and password, signed JWT in an httpOnly cookie, with versioned revocation
-so a password change or "sign out everywhere" evicts every device. Passwords
-must be at least 12 characters. See
-[docs/authentication.md](docs/authentication.md).
+| Area | Where to read |
+| --- | --- |
+| How a request flows, and the layering rules | [architecture.md](docs/architecture.md) |
+| Every endpoint and status code | [api.md](docs/api.md) |
+| Sessions, password policy, revocation | [authentication.md](docs/authentication.md) |
+| Organizations, workspaces, invitations | [organizations.md](docs/organizations.md), [tenants.md](docs/tenants.md) |
+| The capability matrix and its enforcement | [roles.md](docs/roles.md), [permissions.md](docs/permissions.md) |
+| Projects, deliverables, versioning | [projects.md](docs/projects.md), [document-engine.md](docs/document-engine.md) |
+| Knowledge base and retrieval | [knowledge.md](docs/knowledge.md) |
+| Providers, retries, output sanitising | [ai-engine.md](docs/ai-engine.md) |
+| Chat and prompt budgeting | [context-engine.md](docs/context-engine.md) |
+| Background runs and cancellation | [background-jobs.md](docs/background-jobs.md) |
+| Export, usage, cost, spend limits | [export-engine.md](docs/export-engine.md), [analytics.md](docs/analytics.md), [billing.md](docs/billing.md) |
+| Settings, notifications, accessibility | [settings.md](docs/settings.md), [notifications.md](docs/notifications.md), [ui.md](docs/ui.md) |
+| Tests and CI | [testing.md](docs/testing.md) |
 
-## Projects
+Three things are worth knowing before reading any of it:
 
-Project listing supports server-side search (name and client), status filter,
-workspace filter and keyset pagination. Lifecycle events are audited, recording
-which fields changed rather than their values. See
-[docs/projects.md](docs/projects.md).
+- **Access is decided by workspace membership and role, never by the `user_id`
+  on a row.** `requireProjectAccess(userId, projectId, capability)` is the single
+  gate for anything project-scoped.
+- **A resource in another workspace answers 404, not 403.** A 403 would confirm
+  the id exists.
+- **The audit log records field names, never values.** Requirements, deliverable
+  content and chat messages are the client's confidential material.
 
-## Dashboard
+## Multi-tenancy and migrations
 
-The home page shows workspace-scoped metrics from `GET /api/dashboard`: project
-counts, deliverables, knowledge base size, active generation runs, recent
-projects and activity. Cost and token figures require `usage.read`. See
-[docs/dashboard.md](docs/dashboard.md).
-
-## Roles and permissions
-
-`src/lib/authz.ts` holds the one capability matrix. Organization role and
-workspace role are unioned; a workspace role never grants an organization
-capability. The role arrays the services use are derived from the matrix rather
-than written by hand. See [docs/roles.md](docs/roles.md).
-
-Enforcement on the project-scoped routes is in
-[docs/permissions.md](docs/permissions.md). Those routes used to authorise by
-row ownership; they now resolve the caller's capabilities for the project's
-workspace.
-
-## AI engine
-
-One request path for every provider, described by a small adapter per protocol.
-Transient provider failures are retried with backoff (a timeout is not, since it
-means the model is still working). Hidden reasoning and em dashes are stripped
-on the streaming path as well as the buffered one, which needs a sanitiser that
-survives a chunk boundary falling inside `<thi|nk>` or ` |— `. See
-[docs/ai-engine.md](docs/ai-engine.md).
-
-## Deliverables
-
-Every save of a deliverable appends a version, and restoring copies an old
-version forward rather than rewinding the counter, so a restore can itself be
-undone. Version numbers come from an atomic increment inside a transaction with
-a unique constraint behind it, replacing three copies of a read-then-write that
-could hand two concurrent saves the same number. See
-[docs/document-engine.md](docs/document-engine.md).
-
-## Export
-
-Deliverables export as `.docx`, `.pdf` or `.md`, individually or as a branded
-pack. PDF export uses pdfkit's standalone build, since the default one reads
-font metrics from files Next.js does not bundle. Exports are audited: it is the
-moment client material leaves the system. See
-[docs/export-engine.md](docs/export-engine.md).
-
-## Testing
-
-`npm test` runs ~600 unit tests with Prisma mocked. `npm run test:integration`
-runs the claims only a real database can settle: tenant isolation in the raw
-similarity search, version numbering under concurrency, cascades, and route
-status codes. CI runs both plus a build. See [docs/testing.md](docs/testing.md).
-
-## UI and accessibility
-
-A visible focus ring, a skip link, reduced-motion support, and `next/link` for
-in-app navigation (every internal link used to reload the whole application).
-See [docs/ui.md](docs/ui.md).
-
-## Settings
-
-Settings resolve through four layers: workspace, user, platform and code
-default. Branding is workspace-scoped so two colleagues cannot export the same
-client's SOW with different logos; AI instructions stay personal. See
-[docs/settings.md](docs/settings.md).
-
-## Billing
-
-There is no payment provider connected. What exists is the part that is load
-bearing without one: a monthly ceiling on provider spend per organization,
-enforced with a 402 before a run, a generation or a chat turn spends money. A
-limit of 0 pauses an organization. See [docs/billing.md](docs/billing.md).
-
-## Analytics
-
-`/analytics` breaks a workspace's provider spend down by day, model, call type
-and project, aggregated in the database and gated on `usage.read`. CSV export
-quotes and formula-guards every field, since a model name is user input. See
-[docs/analytics.md](docs/analytics.md).
-
-## Notifications
-
-A bell in the navbar polls for in-app notifications: a generation run finished
-or failed, or an uploaded document could not be processed. Pull, not push, since
-everything announced is something the user started and walked away from. No
-email transport yet. See [docs/notifications.md](docs/notifications.md).
-
-## Background jobs
-
-A full-flow run's state lives in the database, not in a process-local map, so
-"is a run already active for this project" is answered correctly across
-instances and a run whose process died is swept rather than blocking its project
-for ever. Cancellation is written to the row before the local abort is signalled.
-See [docs/background-jobs.md](docs/background-jobs.md).
-
-## Chat contexts
-
-Named conversations inside a project, each with its own history and documents.
-The system prompt is assembled under a fixed character budget per source (brief,
-deliverables, retrieved chunks, history) rather than concatenated, since all four
-are unbounded in principle and the provider bills for the whole prompt on every
-message. See [docs/context-engine.md](docs/context-engine.md).
-
-## Knowledge base
-
-Per-project document upload, extraction and pgvector indexing. Uploads are
-validated (15 MB, extension allow-list, context must belong to the project) and
-a processing failure is recorded on the row rather than thrown away, so a
-document that is not being retrieved says why. `retrieve()` takes a **required**
-`tenantId` and filters on it in the SQL, because the similarity search is raw SQL
-and sits outside every application guard. See
-[docs/knowledge.md](docs/knowledge.md).
-
-## Users
-
-Profile, password and "sign out everywhere" live on `/settings`. Platform
-administrators manage every account at `/admin/users`, including suspension.
-Platform role (`user`/`admin`) is separate from organization role and neither
-implies the other. See [docs/users.md](docs/users.md).
-
-## Organizations
-
-Organization CRUD, member management and token-based invitations live at
-`/organizations`. Rules and the API surface are in
-[docs/organizations.md](docs/organizations.md). There is no mail transport yet:
-creating an invitation returns a link once, and the inviter sends it.
-
-## Workspaces
-
-Workspaces (tenants) live inside an organization and are the boundary every
-project belongs to. Organization admins administer every workspace; everyone
-else needs workspace membership. The navbar shows a switcher once you can reach
-more than one. See [docs/tenants.md](docs/tenants.md).
-
-## Multi-tenancy
-
-Data lives under `Organization > Tenant > Project`. Access is decided by tenant
-membership, never by the `user_id` on a row. See
-[docs/database.md](docs/database.md) for the model, the roles and the migration.
-
-Schema changes ship as migrations. On an existing database created with
-`db push`, baseline once and then deploy:
+Data lives under `Organization > Tenant > Project`. Schema changes ship as
+migrations with a `down.sql`, never `db push`. On a database created before
+migrations existed, baseline once and then deploy:
 
 ```bash
-npm run db:baseline    # only once, on a pre-migrations database
+npm run db:baseline    # only once
 npm run db:deploy
 ```
+
+See [database.md](docs/database.md).
 
 ## Infrastructure
 
@@ -257,8 +139,8 @@ cp .env.example .env.local
 #  - at least one provider API key, e.g. MINIMAX_API_KEY=...
 #  - the embeddings provider/model/dim (defaults: minimax / embo-01 / 1536)
 
-# Postgres must have pgvector available (CREATE EXTENSION is run by db push).
-npm run db:push
+# Postgres must have pgvector available.
+npm run db:deploy
 npm run dev
 ```
 
@@ -285,11 +167,23 @@ To add a brand-new provider, append it to the `REGISTRY` array in
 
 ## Data model (Prisma)
 
-- `User` — account (email, bcrypt hash). Owns everything below.
-- `UserSetting` — per-user key/value: ai_instructions, branding colors, logo,
-  app name, SOW format. Falls back to defaults in `src/lib/settings.ts`.
-- `Project` — name, client, requirements (HTML), provider/model, status.
-- `ProjectStep` / `StepVersion` — latest + full history of each deliverable.
-- `Document` / `DocumentChunk` — uploaded files and their pgvector embeddings.
-- `ChatContext` / `ChatMessage` — named chat threads and their messages.
-- `AppSetting` — global key/value seeds.
+```
+Organization ──> Tenant (workspace) ──> Project ──> ProjectStep ──> StepVersion
+      │               │                     ├──> Document ──> DocumentChunk
+      │               │                     ├──> ChatContext ──> ChatMessage
+      │               │                     └──> GenerationJob
+      │               └──> TenantSetting
+      └──> OrganizationMembership, Invitation
+
+User ──> UserSetting, Notification, AuditLog, GenerationUsage
+AppSetting, DocumentType, ModelPricing   (platform-wide)
+```
+
+Every row below `Organization` carries both `org_id` and `tenant_id` and
+inherits them from its parent, never from the caller's active workspace.
+
+## Documentation
+
+[docs/](docs/README.md) is the index. Start with
+[architecture.md](docs/architecture.md) for how the pieces fit and
+[api.md](docs/api.md) for the endpoint reference.
