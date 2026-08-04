@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+
+    # pgvector, because the similarity search is raw SQL against a real vector
+    # column and a stock postgres image cannot run the migrations.
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: basow
+          POSTGRES_PASSWORD: basow
+          POSTGRES_DB: ba_sow_maker_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      TEST_DATABASE_URL: postgresql://basow:basow@127.0.0.1:5432/ba_sow_maker_test?schema=public
+      DATABASE_URL: postgresql://basow:basow@127.0.0.1:5432/ba_sow_maker_test?schema=public
+      # Enough to satisfy env validation at build time. No real key is needed:
+      # every provider call in the test suites is mocked.
+      AUTH_SECRET: ci-secret-not-used-anywhere-else-0123456789
+      NEXT_TELEMETRY_DISABLED: "1"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      # No lint step: ESLint is not a dependency of this project and never has
+      # been. `tsc --noEmit` plus the two suites is the gate.
+      - name: Types
+        run: npx tsc --noEmit
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Integration tests
+        run: npm run test:integration
+
+      - name: Build
+        run: npm run build

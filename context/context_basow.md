@@ -794,3 +794,40 @@ unverified contrast, partial dark mode.
 Module 22 — Testing.
 
 TASK_COMPLETED
+
+## Task: Module 22 — Testing
+## Action:
+- Added an integration suite: `vitest.integration.config.ts`,
+  `src/lib/__integration__/{setup,fixtures,tenancy,deliverables,routes}.ts`.
+  Real Postgres + pgvector, real migrations, real service and route code; only
+  the embeddings call and `getSession` are stubbed.
+- 32 integration tests covering tenant isolation in the raw similarity search,
+  ten-way concurrent version numbering, the unique constraint at the database,
+  cascades, readableTenantIds, and route-level 200/400/401/403/404 with audit
+  rows.
+- Added `.github/workflows/ci.yml`: types, unit, integration, build, with a
+  `pgvector/pgvector:pg16` service container.
+- Added `test:integration` and `test:all` scripts; documented
+  `TEST_DATABASE_URL` in `.env.example`.
+- Removed the vestigial `lint` script: ESLint is not a dependency and the script
+  could only prompt to install it interactively, which would hang CI.
+## Result:
+599 unit + 32 integration, all green; tsc clean; build OK. Setup guards verified:
+no `TEST_DATABASE_URL` refuses to run, and a URL naming `ba_sow_maker` is
+rejected. Dev database confirmed untouched (1 user / 34 projects). MUTATION
+TESTED: deleting `c.tenant_id = ${opts.tenantId}` from rag.ts turns two
+integration tests red while all 599 unit tests stay green — which is exactly the
+gap the suite exists to close.
+## Decision:
+Prisma is mocked in every unit test, so nothing could catch a wrong query, a
+missing constraint, a broken cascade or a tenancy leak in raw SQL. The reset is
+TRUNCATE CASCADE over every table rather than deleteMany in dependency order,
+because the suite's purpose is that the real foreign keys exist and the reset
+must not drift from them. The prisma mock returns the REAL `serialize`: an early
+version stubbed it and the steps route 500'd on BigInt ids, which is precisely
+what that function exists for. No ESLint added: it is a dependency decision, not
+a testing one, and `tsc --noEmit` plus both suites plus the build is a real gate.
+## Next Step:
+Module 23 — Documentation.
+
+TASK_COMPLETED

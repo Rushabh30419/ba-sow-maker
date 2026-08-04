@@ -133,6 +133,13 @@ font metrics from files Next.js does not bundle. Exports are audited: it is the
 moment client material leaves the system. See
 [docs/export-engine.md](docs/export-engine.md).
 
+## Testing
+
+`npm test` runs ~600 unit tests with Prisma mocked. `npm run test:integration`
+runs the claims only a real database can settle: tenant isolation in the raw
+similarity search, version numbering under concurrency, cascades, and route
+status codes. CI runs both plus a build. See [docs/testing.md](docs/testing.md).
+
 ## UI and accessibility
 
 A visible focus ring, a skip link, reduced-motion support, and `next/link` for

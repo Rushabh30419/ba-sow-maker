@@ -2,12 +2,11 @@
   "name": "ba-sow-maker",
   "version": "1.0.0",
   "private": true,
-  "description": "BA Assistant — generates Senior-BA-grade Client Questions, SOW and Milestones from project requirements, with multi-user auth, per-project RAG (pgvector), chat, pluggable AI providers and PostgreSQL persistence.",
+  "description": "BA Assistant \u2014 generates Senior-BA-grade Client Questions, SOW and Milestones from project requirements, with multi-user auth, per-project RAG (pgvector), chat, pluggable AI providers and PostgreSQL persistence.",
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && next build",
     "start": "next start",
-    "lint": "next lint",
     "test": "vitest run",
     "test:watch": "vitest",
     "postinstall": "prisma generate",
@@ -22,7 +21,9 @@
     "docker:down": "docker compose down",
     "docker:logs": "docker compose logs -f",
     "docker:services": "docker compose up -d db embeddings",
-    "docker:reset": "docker compose down --remove-orphans && docker compose up -d --build && docker compose logs -f app"
+    "docker:reset": "docker compose down --remove-orphans && docker compose up -d --build && docker compose logs -f app",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:all": "npm run test && npm run test:integration"
   },
   "dependencies": {
     "@fortawesome/fontawesome-free": "^7.2.0",
