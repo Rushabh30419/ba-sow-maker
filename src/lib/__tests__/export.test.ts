@@ -14,7 +14,7 @@ vi.mock("../project-access", () => ({
   requireProjectAccess: (u: string, p: string, c: string) => requireProjectAccess(u, p, c),
 }));
 vi.mock("../settings", () => ({
-  getUserSettings: async () => ({
+  resolveSettings: async () => ({
     app_name: "Acme Consulting",
     brand_primary: "#123456",
     logo_url: "",
@@ -45,6 +45,7 @@ beforeEach(() => {
     id: "p1",
     name: "Portal",
     clientName: "Acme",
+    tenantId: "tenant-1",
     steps: [
       { stepKey: "questions", content: "## Questions\n\nOne." },
       { stepKey: "sow", content: "## SOW\n\nTwo." },
@@ -208,6 +209,7 @@ describe("exportProject", () => {
       id: "p1",
       name: "Portal",
       clientName: null,
+      tenantId: "tenant-1",
       steps: [
         { stepKey: "questions", content: "" },
         { stepKey: "sow", content: "S body" },

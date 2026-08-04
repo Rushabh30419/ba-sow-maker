@@ -133,6 +133,13 @@ font metrics from files Next.js does not bundle. Exports are audited: it is the
 moment client material leaves the system. See
 [docs/export-engine.md](docs/export-engine.md).
 
+## Settings
+
+Settings resolve through four layers: workspace, user, platform and code
+default. Branding is workspace-scoped so two colleagues cannot export the same
+client's SOW with different logos; AI instructions stay personal. See
+[docs/settings.md](docs/settings.md).
+
 ## Billing
 
 There is no payment provider connected. What exists is the part that is load

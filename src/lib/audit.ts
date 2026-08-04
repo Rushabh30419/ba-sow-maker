@@ -31,6 +31,7 @@ export type AuditAction =
   | "tenant.created"
   | "tenant.updated"
   | "tenant.deleted"
+  | "tenant.settings_changed"
   | "member.invited"
   | "member.joined"
   | "member.removed"

@@ -252,15 +252,63 @@ export const sendMessageSchema = z.object({
   useWebSearch: z.boolean().optional(),
 });
 
+/**
+ * A logo or watermark: an uploaded image inlined as a data URL, an http(s)
+ * URL, or a path within this app.
+ *
+ * The 2000 character cap this replaced was a live bug: the settings page
+ * accepts an image up to 1.5 MB and inlines it as base64, which is roughly
+ * 2 MB of text, so every real logo upload was rejected with a 400 after the
+ * page had already told the user the file was fine.
+ *
+ * The scheme is checked because the value is rendered into an `img src` and
+ * embedded into exported documents; only image data URLs are accepted there.
+ */
+const brandAsset = z
+  .string()
+  .max(3_000_000, "That image is too large.")
+  .refine(
+    (v) =>
+      v === "" ||
+      v.startsWith("/") ||
+      /^https?:\/\//i.test(v) ||
+      /^data:image\/[a-z0-9.+-]+;base64,/i.test(v),
+    "Must be an uploaded image, an https URL, or a path in this app."
+  );
+
+/** A CSS colour. Rendered into inline styles and into exported documents. */
+const brandColor = z
+  .string()
+  .trim()
+  .max(30)
+  .refine(
+    (v) => v === "" || /^#[0-9a-f]{3,8}$/i.test(v) || /^[a-z]+$/i.test(v),
+    "Must be a hex colour such as #7c3aed."
+  );
+
 export const settingsSchema = z.object({
   ai_instructions: z.string().max(100_000).optional(),
   app_name: z.string().trim().max(200).optional(),
-  logo_url: z.string().max(2000).optional(),
-  watermark_url: z.string().max(2000).optional(),
-  brand_primary: z.string().max(20).optional(),
-  brand_secondary: z.string().max(20).optional(),
-  brand_accent: z.string().max(20).optional(),
+  logo_url: brandAsset.optional(),
+  watermark_url: brandAsset.optional(),
+  brand_primary: brandColor.optional(),
+  brand_secondary: brandColor.optional(),
+  brand_accent: brandColor.optional(),
   sow_format: z.string().max(200_000).optional(),
+});
+
+/**
+ * Workspace settings. Nullable everywhere: null clears the workspace value and
+ * lets the platform default (or the code default) show through again.
+ */
+export const workspaceSettingsSchema = z.object({
+  app_name: z.string().trim().max(200).nullable().optional(),
+  logo_url: brandAsset.nullable().optional(),
+  watermark_url: brandAsset.nullable().optional(),
+  brand_primary: brandColor.nullable().optional(),
+  brand_secondary: brandColor.nullable().optional(),
+  brand_accent: brandColor.nullable().optional(),
+  sow_format: z.string().max(200_000).nullable().optional(),
 });
 
 export const documentTypeSchema = z.object({

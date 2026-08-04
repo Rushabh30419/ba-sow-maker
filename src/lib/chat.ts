@@ -2,7 +2,7 @@ import { prisma, serialize } from "./prisma";
 import { requireProjectAccess } from "./project-access";
 import { complete, type ChatMessage } from "./ai";
 import { availableProviders } from "./providers";
-import { getUserSettings } from "./settings";
+import { resolveSettings } from "./settings";
 import { retrieve, formatContext, type RetrievedChunk } from "./rag";
 import { runWebResearch } from "./websearch";
 import { recordUsage } from "./usage";
@@ -286,7 +286,7 @@ export async function sendMessage(
     }
   }
 
-  const settings = await getUserSettings(userId);
+  const settings = await resolveSettings(userId, project.tenantId);
   const steps = await prisma.projectStep.findMany({
     where: { projectId },
     orderBy: { updatedAt: "desc" },

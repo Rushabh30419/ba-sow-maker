@@ -1,51 +1,44 @@
-import { NextRequest, NextResponse } from "next/server";
+import { adminRoute, route } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
-import { requireUserId } from "@/lib/auth";
-import { isAdmin } from "@/lib/admin";
+import { audit } from "@/lib/audit";
 import { seedDocumentTypes } from "@/lib/seed-document-types";
 import { seedPricing } from "@/lib/usage";
+import { ForbiddenError } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(req: NextRequest) {
-  let userId: string;
-  try {
-    userId = await requireUserId();
-  } catch {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
-  if (!isAdmin(user?.role)) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
-
-  try {
-    await seedPricing();
-    await seedDocumentTypes();
-    return NextResponse.json({ ok: true, message: "Seed complete" });
-  } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Seed failed" },
-      { status: 500 }
-    );
-  }
+async function seed() {
+  await seedPricing();
+  await seedDocumentTypes();
+  return { ok: true, message: "Seed complete" };
 }
 
-let autoSeeded = false;
+export const POST = adminRoute({}, async ({ userId, req }) => {
+  const result = await seed();
+  await audit({
+    action: "admin.settings_changed",
+    actorId: userId,
+    targetType: "seed",
+    metadata: { seeded: ["model_pricing", "document_types"] },
+    req,
+  });
+  return result;
+});
 
-export async function GET() {
-  if (autoSeeded) {
-    return NextResponse.json({ ok: true, message: "already seeded" });
+/**
+ * First-run bootstrap only.
+ *
+ * This handler used to be completely unauthenticated. It rewrites model pricing
+ * — which drives cost accounting and now the billing ceilings — and every
+ * document type's system prompt, so anyone who could reach the deployment could
+ * reset both. It now refuses once the instance has an account, which keeps the
+ * fresh-install convenience and closes the hole; after that, an administrator
+ * uses POST.
+ */
+export const GET = route({ auth: false }, async () => {
+  const users = await prisma.user.count();
+  if (users > 0) {
+    throw new ForbiddenError("This instance is already set up. Sign in as an administrator.");
   }
-  try {
-    await seedPricing();
-    await seedDocumentTypes();
-    autoSeeded = true;
-    return NextResponse.json({ ok: true, message: "Seed complete" });
-  } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Seed failed" },
-      { status: 500 }
-    );
-  }
-}
+  return seed();
+});

@@ -3,7 +3,7 @@ import { prisma, serialize } from "@/lib/prisma";
 import { requireUserId, UnauthorizedError } from "@/lib/auth";
 import { completeStream } from "@/lib/ai";
 import { buildMessagesForStep } from "@/lib/prompts";
-import { getUserSettings } from "@/lib/settings";
+import { resolveSettings } from "@/lib/settings";
 import { retrieve, formatContext } from "@/lib/rag";
 import { recordUsage } from "@/lib/usage";
 import { stripHtml } from "@/lib/extract";
@@ -68,7 +68,7 @@ async function handlePOST(req: NextRequest, { params }: Ctx) {
     );
   }
 
-  const settings = await getUserSettings(userId);
+  const settings = await resolveSettings(userId, project.tenantId);
   const requirementsText = asPlain(project.requirements);
 
   let ragContext = "";

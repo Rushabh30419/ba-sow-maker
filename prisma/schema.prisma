@@ -116,6 +116,7 @@ model Tenant {
   @@unique([orgId, slug], name: "orgId_slug")
   @@index([orgId])
   @@map("tenants")
+  settings TenantSetting[]
 }
 
 model OrganizationMembership {
@@ -345,6 +346,20 @@ model StepVersion {
   @@unique([projectId, stepKey, version], name: "projectId_stepKey_version")
   @@index([projectId, stepKey, version])
   @@map("step_versions")
+}
+
+model TenantSetting {
+  id        String   @id @default(uuid())
+  tenantId  String   @map("tenant_id")
+  key       String
+  value     String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, key], name: "tenantId_key")
+  @@map("tenant_settings")
 }
 
 model Notification {

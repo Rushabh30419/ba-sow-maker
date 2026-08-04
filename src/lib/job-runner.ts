@@ -3,7 +3,7 @@ import { logger } from "./logger";
 import { BadRequestError, ConflictError, NotFoundError } from "./errors";
 import { complete, type ChatMessage } from "./ai";
 import { buildMessagesForStep } from "./prompts";
-import { getUserSettings } from "./settings";
+import { resolveSettings } from "./settings";
 import { retrieve, formatContext } from "./rag";
 import { recordUsage } from "./usage";
 import { stripHtml } from "./extract";
@@ -54,7 +54,7 @@ export async function startFullFlowJob(
       docTypes = docTypes.filter((dt) => selectedTypes.includes(dt.key));
     }
 
-    const settings = await getUserSettings(userId);
+    const settings = await resolveSettings(userId, project.tenantId);
     const requirementsText = asPlain(project.requirements);
 
     let ragContext = "";
@@ -242,7 +242,7 @@ export async function runSingleStep(opts: {
       throw new BadRequestError(`Unknown or disabled document type "${stepKey}".`);
     }
 
-    const settings = await getUserSettings(userId);
+    const settings = await resolveSettings(userId, project.tenantId);
     const requirementsText = asPlain(project.requirements);
 
     let ragContext = "";

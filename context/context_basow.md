@@ -718,3 +718,47 @@ numbers on one screen cannot disagree.
 Module 20 — Settings.
 
 TASK_COMPLETED
+
+## Task: Module 20 — Settings
+## Action:
+- Migration `20260804130000_tenant_settings`: `tenant_settings` table, plus a
+  backfill copying each user's branding into their workspace, ONLY for
+  workspaces with exactly one member. down.sql included.
+- Rewrote `src/lib/settings.ts`: `SETTING_SCOPES` (branding=workspace,
+  ai_instructions=personal), `resolveSettings` (tenant→platform→default for
+  workspace keys; user→tenant→platform→default for personal keys, 60s cached),
+  `getTenantSettings`, `getPlatformSettings`, `saveTenantSettings`,
+  `invalidateResolvedSettings`.
+- `AppSetting` was written by admin and read by nothing; it is now the platform
+  layer of the chain.
+- Switched export, chat, job-runner (×2) and the stream route to `resolveSettings`.
+- New route `/api/workspaces/[tenantId]/settings` + `tenant.settings_changed`
+  audit (key names only). Rewrote `/api/settings` and `/api/admin/settings` onto
+  the factory with real validation.
+- New `WorkspaceBranding` component mounted on the workspace page.
+- Tests: `settings.test.ts` (21). 599/599 green, tsc clean, build OK.
+## Result:
+Live-verified on port 3007: a 1.2 MB inlined logo now saves (200) where the old
+2000-char cap made it a 400; `data:text/html` logo 400; `url(javascript:1)`
+colour 400; `ai_instructions` on the workspace route 400. With a personal
+app_name of "Personal Name" and a workspace one of "The Firm", the exported pack
+read "Prepared by: The Firm". Two `tenant.settings_changed` audit rows carrying
+key names only. Unauthenticated seed 403, admin settings PATCH as non-admin 403,
+seed POST as non-admin 403. Test data deleted.
+## Decision:
+THREE SECURITY/CORRECTNESS FIXES.
+(1) `GET /api/admin/seed` was completely unauthenticated and rewrites model
+pricing (which drives cost accounting and the Module 19 billing ceilings) and
+every document type's system prompt. Now refuses once the instance has an
+account; administrators use the audited POST.
+(2) `PATCH /api/admin/settings` had no allow-list, no validation and no audit.
+(3) I initially wrote the new admin PATCH without `admin: true` — caught during
+live testing when a non-admin got 400 instead of 403 — and fixed it, then audited
+every route under /api/admin for the same mistake.
+Branding is workspace-scoped because it is the firm's identity on a document the
+client receives. The backfill deliberately skips shared workspaces: promoting one
+member's colours over everyone else's is worse than the default.
+## Next Step:
+Module 21 — UI Polish.
+
+TASK_COMPLETED

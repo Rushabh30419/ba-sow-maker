@@ -37,7 +37,7 @@ vi.mock("../rag", () => ({
 vi.mock("../websearch", () => ({ runWebResearch: (o: unknown) => runWebResearch(o) }));
 vi.mock("../usage", () => ({ recordUsage: (o: unknown) => recordUsage(o) }));
 vi.mock("../settings", () => ({
-  getUserSettings: async () => ({ ai_instructions: "You are a senior BA." }),
+  resolveSettings: async () => ({ ai_instructions: "You are a senior BA." }),
 }));
 vi.mock("../providers", () => ({ availableProviders: () => [{ key: "fallback" }] }));
 

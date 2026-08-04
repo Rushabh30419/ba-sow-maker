@@ -1,58 +1,53 @@
-import { NextRequest, NextResponse } from "next/server";
+import { route } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
-import { requireUserId } from "@/lib/auth";
-import { requireAdmin } from "@/lib/admin";
+import { audit } from "@/lib/audit";
+import {
+  getPlatformSettings,
+  invalidateResolvedSettings,
+  SETTING_KEYS,
+  type SettingKey,
+} from "@/lib/settings";
+import { settingsSchema } from "@/lib/validation";
+import { BadRequestError } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  let userId: string;
-  try {
-    userId = await requireUserId();
-  } catch {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+type Body = Partial<Record<SettingKey, string | null>>;
 
-  const isAdmin = await requireAdmin(userId);
-  if (!isAdmin) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+export const GET = route({ admin: true }, async () => ({
+  ok: true,
+  data: await getPlatformSettings(),
+}));
 
-  const settings = await prisma.appSetting.findMany();
-  const map: Record<string, string | null> = {};
-  for (const s of settings) map[s.key] = s.value;
+// Platform-wide defaults: the layer beneath every workspace and every user.
+// This route previously wrote whatever keys the body happened to contain, with
+// no allow-list, no validation and no audit trail.
+export const PATCH = route<Record<string, string>, Body>(
+  { admin: true, body: settingsSchema },
+  async ({ userId, body, req }) => {
+    const keys = SETTING_KEYS.filter((k) => k in body);
+    if (keys.length === 0) throw new BadRequestError("No known settings were supplied.");
 
-  return NextResponse.json({ ok: true, data: map });
-}
-
-export async function PATCH(req: NextRequest) {
-  let userId: string;
-  try {
-    userId = await requireUserId();
-  } catch {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
-  const isAdmin = await requireAdmin(userId);
-  if (!isAdmin) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
-
-  const body = await req.json().catch(() => ({}));
-  const writes = [];
-
-  for (const [key, value] of Object.entries(body)) {
-    if (typeof key !== "string") continue;
-    writes.push(
-      prisma.appSetting.upsert({
-        where: { key },
-        create: { key, value: value == null ? null : String(value) },
-        update: { value: value == null ? null : String(value) },
+    await prisma.$transaction(
+      keys.map((key) => {
+        const value = body[key] == null ? null : String(body[key]);
+        return prisma.appSetting.upsert({
+          where: { key },
+          create: { key, value },
+          update: { value },
+        });
       })
     );
+    await invalidateResolvedSettings();
+
+    await audit({
+      action: "admin.settings_changed",
+      actorId: userId,
+      targetType: "app_setting",
+      metadata: { keys },
+      req,
+    });
+
+    return { ok: true, data: await getPlatformSettings() };
   }
-
-  if (writes.length) await prisma.$transaction(writes);
-
-  return NextResponse.json({ ok: true });
-}
+);

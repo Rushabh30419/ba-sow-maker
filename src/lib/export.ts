@@ -1,6 +1,6 @@
 import { prisma } from "./prisma";
 import { requireProjectAccess } from "./project-access";
-import { getUserSettings } from "./settings";
+import { resolveSettings } from "./settings";
 import { markdownToDocx, decodeDataUrl, type DocxBrand } from "./docx";
 import { markdownToPdf } from "./pdf";
 import { BadRequestError, ForbiddenError, NotFoundError } from "./errors";
@@ -142,7 +142,8 @@ export async function exportProject(
   const contents = new Map<string, string>();
   for (const s of project.steps) if (s.content) contents.set(s.stepKey, s.content);
 
-  const settings = await getUserSettings(userId);
+  // The workspace brands the document, not whoever happens to be exporting it.
+  const settings = await resolveSettings(userId, project.tenantId);
   const { title, markdown } = buildPack(
     project.name,
     project.clientName,

@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { PageLoader } from "@/components/LoadingSpinner";
 import ErrorBoundary from "@/components/ErrorBoundary";
+import WorkspaceBranding from "@/components/WorkspaceBranding";
 
 interface Member {
   userId: string;
@@ -188,6 +189,9 @@ export default function WorkspacePage() {
             </form>
           </section>
         )}
+
+        {/* ── Branding ───────────────────────────────────────────────── */}
+        <WorkspaceBranding tenantId={tenantId} canManage={canManage} />
 
         {/* ── Members ────────────────────────────────────────────────── */}
         <section className="mt-8">
