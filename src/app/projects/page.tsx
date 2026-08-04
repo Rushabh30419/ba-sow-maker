@@ -121,12 +121,12 @@ export default function ProjectsPage() {
           <div className="max-w-6xl mx-auto">
             <div className="mb-6 flex items-center justify-between gap-4 flex-wrap">
               <div>
-                <h1 className="text-3xl font-bold text-slate-900">Projects</h1>
-                <p className="text-slate-500 mt-1 text-sm">Manage your SOW projects</p>
+                <h1 className="text-3xl font-semibold text-primary">Projects</h1>
+                <p className="text-muted mt-1 text-sm">Manage your SOW projects</p>
               </div>
               <Link
                 href="/projects/new"
-                className="brand-btn inline-flex items-center gap-2 rounded-xl px-6 py-2.5 text-sm font-bold"
+                className="brand-btn inline-flex items-center gap-2 rounded-lg px-6 py-2.5 text-sm font-semibold"
               >
                 <i className="fa-solid fa-plus"></i> New Project
               </Link>
@@ -135,12 +135,12 @@ export default function ProjectsPage() {
             {/* Search + filter pills */}
             <div className="card p-3 mb-5 flex flex-col sm:flex-row sm:items-center gap-3">
               <div className="relative flex-1">
-                <i className="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+                <i className="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-muted text-sm"></i>
                 <input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search by project or client..."
-                  className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 bg-slate-50/50 text-sm focus:bg-white focus:border-violet-300 focus:outline-none focus:ring-2 focus:ring-violet-100 transition"
+                  className="w-full pl-9 pr-3 py-2 rounded-lg border border-hair bg-paper/50 text-sm input-base focus:bg-white focus:border-[var(--brand-secondary)]/30 focus:outline-none focus:ring-2 focus:ring-[var(--brand-secondary)]/10 transition"
                 />
               </div>
               <div className="flex items-center gap-1.5 overflow-x-auto scroll-slim">
@@ -152,13 +152,13 @@ export default function ProjectsPage() {
                       onClick={() => setFilter(f.key)}
                       className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold transition border ${
                         active
-                          ? "bg-violet-600 text-white border-violet-600 shadow-sm"
-                          : "bg-white text-slate-600 border-slate-200 hover:border-violet-300 hover:text-violet-700"
+                          ? "bg-[var(--brand-primary)] text-white border-[var(--brand-primary)] shadow-sm"
+                          : "bg-white text-muted border-hair hover:border-[var(--brand-secondary)]/30 hover:text-[var(--brand-secondary)]"
                       }`}
                     >
                       <i className={`fa-solid ${f.icon} text-[10px]`}></i>
                       {f.label}
-                      <span className={`text-[10px] tabular-nums ${active ? "text-white/80" : "text-slate-400"}`}>
+                      <span className={`text-[10px] tabular-nums ${active ? "text-white/80" : "text-muted"}`}>
                         {(counts as any)[f.key]}
                       </span>
                     </button>
@@ -168,20 +168,20 @@ export default function ProjectsPage() {
             </div>
 
             {error && (
-              <div className="mb-6 rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700">
+              <div className="mb-6 rounded-lg border border-[var(--danger)]/30 bg-[var(--danger)]/5 px-5 py-4 text-sm text-[var(--danger)]">
                 <i className="fa-solid fa-triangle-exclamation mr-2"></i>{error}
               </div>
             )}
 
             {filtered.length === 0 ? (
               <div className="card p-16 text-center">
-                <div className="mx-auto h-16 w-16 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-300 text-3xl mb-4">
+                <div className="mx-auto h-16 w-16 rounded-lg bg-paper flex items-center justify-center text-muted text-3xl mb-4">
                   <i className="fa-solid fa-folder-open"></i>
                 </div>
-                <p className="mb-1 text-lg font-semibold text-slate-700">
+                <p className="mb-1 text-lg font-semibold text-primary">
                   {projects.length === 0 ? "No projects yet" : "No projects match your filters"}
                 </p>
-                <p className="mb-5 text-sm text-slate-500">
+                <p className="mb-5 text-sm text-muted">
                   {projects.length === 0
                     ? "Create your first project to start generating SOW documents"
                     : "Try a different search term or status filter"}
@@ -189,7 +189,7 @@ export default function ProjectsPage() {
                 {projects.length === 0 && (
                   <Link
                     href="/projects/new"
-                    className="brand-btn inline-flex items-center gap-2 rounded-xl px-6 py-2.5 text-sm font-bold"
+                    className="brand-btn inline-flex items-center gap-2 rounded-lg px-6 py-2.5 text-sm font-semibold"
                   >
                     <i className="fa-solid fa-plus"></i>Create your first project
                   </Link>
@@ -212,26 +212,26 @@ export default function ProjectsPage() {
                           e.stopPropagation();
                           remove(p.id);
                         }}
-                        className="absolute top-3 right-3 h-7 w-7 rounded-md text-slate-400 hover:text-red-500 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition flex items-center justify-center"
+                        className="absolute top-3 right-3 h-7 w-7 rounded-md text-muted hover:text-[var(--danger)] hover:bg-[var(--danger)]/5 opacity-0 group-hover:opacity-100 transition flex items-center justify-center"
                         title="Delete project"
                       >
                         <i className="fa-solid fa-trash-can text-xs"></i>
                       </button>
                       <div className="flex items-center gap-3 mb-3">
                         <div
-                          className="h-11 w-11 rounded-xl flex items-center justify-center text-white font-bold shadow brand-bg"
+                          className="h-11 w-11 rounded-lg flex items-center justify-center text-white font-semibold shadow brand-bg"
                         >
                           {p.name.charAt(0).toUpperCase()}
                         </div>
                         <div className="min-w-0 flex-1 pr-7">
-                          <h3 className="font-bold text-slate-900 group-hover:text-violet-600 transition-colors truncate">
+                          <h3 className="font-semibold text-primary group-hover:text-[var(--brand-secondary)] transition-colors truncate">
                             {p.name}
                           </h3>
-                          <p className="text-xs text-slate-500 truncate">{p.clientName || "No client"}</p>
+                          <p className="text-xs text-muted truncate">{p.clientName || "No client"}</p>
                         </div>
                       </div>
                       <div className="flex items-center justify-between text-xs mb-1.5">
-                        <span className="text-slate-500 font-medium">
+                        <span className="text-muted font-medium">
                           {p.steps.length}/3 deliverables
                         </span>
                         <span className={statusBadge(status)}>{status.replace("_", " ")}</span>
@@ -239,7 +239,7 @@ export default function ProjectsPage() {
                       <div className="progress-track">
                         <div className="progress-bar" style={{ width: `${pct}%` }}></div>
                       </div>
-                      <p className="mt-3 text-xs text-slate-400">
+                      <p className="mt-3 text-xs text-muted">
                         <i className="fa-regular fa-clock mr-1"></i>
                         Updated {new Date(p.updatedAt).toLocaleDateString()}
                       </p>
@@ -254,7 +254,7 @@ export default function ProjectsPage() {
                 <button
                   onClick={loadMore}
                   disabled={loadingMore}
-                  className="rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+                  className="rounded-lg border border-hair bg-white px-5 py-2.5 text-sm font-semibold text-primary transition hover:bg-paper disabled:opacity-50"
                 >
                   {loadingMore ? "Loading..." : "Load more"}
                 </button>

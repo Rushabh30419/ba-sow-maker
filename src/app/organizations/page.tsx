@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { PageLoader } from "@/components/LoadingSpinner";
 import ErrorBoundary from "@/components/ErrorBoundary";
+import PageHeader from "@/components/ui/PageHeader";
 
 interface OrganizationRow {
   id: string;
@@ -77,26 +78,23 @@ export default function OrganizationsPage() {
   return (
     <ErrorBoundary>
       <main className="mx-auto w-full max-w-5xl px-4 py-10">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">Organizations</h1>
-            <p className="mt-1 text-sm text-slate-500">
-              An organization holds your workspaces, members and billing.
-            </p>
-          </div>
-          <button
-            onClick={() => setCreating((v) => !v)}
-            className="brand-btn rounded-xl px-4 py-2.5 text-sm font-bold"
-          >
-            <i className="fa-solid fa-plus mr-2" />
-            New organization
-          </button>
-        </div>
+        <PageHeader
+          title="Organizations"
+          action={
+            <button
+              onClick={() => setCreating((v) => !v)}
+              className="brand-btn rounded-lg px-4 py-2.5 text-sm font-semibold"
+            >
+              <i className="fa-solid fa-plus mr-2" />
+              New organization
+            </button>
+          }
+        />
 
         {error && (
           <div
             role="alert"
-            className="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+            className="mt-6 rounded-lg border border-[var(--danger)]/30 bg-[var(--danger)]/5 px-4 py-3 text-sm text-[var(--danger)]"
           >
             {error}
           </div>
@@ -105,7 +103,7 @@ export default function OrganizationsPage() {
         {creating && (
           <form onSubmit={create} className="card mt-6 p-5">
             <label className="block">
-              <span className="text-xs font-semibold text-slate-700">Organization name</span>
+              <span className="text-xs font-semibold text-primary">Organization name</span>
               <input
                 autoFocus
                 required
@@ -116,21 +114,21 @@ export default function OrganizationsPage() {
                 placeholder="Acme Consulting"
               />
             </label>
-            <p className="mt-2 text-xs text-slate-500">
+            <p className="mt-2 text-xs text-muted">
               A workspace called Default is created inside it, with you as owner.
             </p>
             <div className="mt-4 flex gap-2">
               <button
                 type="submit"
                 disabled={busy}
-                className="brand-btn rounded-xl px-4 py-2 text-sm font-bold"
+                className="brand-btn rounded-lg px-4 py-2 text-sm font-semibold"
               >
                 {busy ? "Creating..." : "Create"}
               </button>
               <button
                 type="button"
                 onClick={() => setCreating(false)}
-                className="rounded-xl px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100"
+                className="rounded-lg px-4 py-2 text-sm font-semibold text-muted hover:bg-paper"
               >
                 Cancel
               </button>
@@ -147,14 +145,14 @@ export default function OrganizationsPage() {
             >
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="truncate font-semibold text-slate-900">{org.name}</span>
+                  <span className="truncate font-semibold text-primary">{org.name}</span>
                   {org.personal && (
                     <span className="badge badge-slate" title="Created automatically for your account">
                       Personal
                     </span>
                   )}
                 </div>
-                <div className="mt-1 text-xs text-slate-500">
+                <div className="mt-1 text-xs text-muted">
                   /{org.slug} &middot; {org.memberCount}{" "}
                   {org.memberCount === 1 ? "member" : "members"} &middot; {org.tenantCount}{" "}
                   {org.tenantCount === 1 ? "workspace" : "workspaces"}
@@ -165,7 +163,7 @@ export default function OrganizationsPage() {
           ))}
 
           {orgs.length === 0 && (
-            <div className="card p-10 text-center text-sm text-slate-500">
+            <div className="card p-10 text-center text-sm text-muted">
               You are not a member of any organization yet.
             </div>
           )}

@@ -83,8 +83,8 @@ export default function BillingPage({ params }: { params: { orgId: string } }) {
     return (
       <main className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6">
         <div className="card p-6 text-center">
-          <p className="text-sm font-semibold text-slate-800">{error}</p>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="text-sm font-semibold text-primary">{error}</p>
+          <p className="mt-1 text-sm text-muted">
             Billing is visible to organization owners, admins and the billing role.
           </p>
         </div>
@@ -95,7 +95,7 @@ export default function BillingPage({ params }: { params: { orgId: string } }) {
   if (!summary) {
     return (
       <main className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6">
-        <p className="text-sm text-slate-500">Loading...</p>
+        <p className="text-sm text-muted">Loading...</p>
       </main>
     );
   }
@@ -106,15 +106,15 @@ export default function BillingPage({ params }: { params: { orgId: string } }) {
   return (
     <main className="mx-auto w-full max-w-3xl space-y-5 px-4 py-8 sm:px-6">
       <header>
-        <h1 className="text-xl font-bold text-slate-900">Billing</h1>
-        <p className="text-sm text-slate-500">
+        <h1 className="text-xl font-semibold text-primary">Billing</h1>
+        <p className="text-sm text-muted">
           {summary.orgName} &middot; period from{" "}
           {new Date(summary.periodStart).toISOString().slice(0, 10)}
         </p>
       </header>
 
       {error && (
-        <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-700">
+        <p className="rounded-lg border border-[var(--danger)]/30 bg-[var(--danger)]/5 px-4 py-2 text-sm text-[var(--danger)]">
           {error}
         </p>
       )}
@@ -122,14 +122,14 @@ export default function BillingPage({ params }: { params: { orgId: string } }) {
       <section className="card p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">
               Spend this month
             </p>
-            <p className="text-2xl font-bold tabular-nums text-slate-900">
+            <p className="text-2xl font-semibold tabular-nums text-primary">
               {money(summary.spendThisMonthUsd)}
             </p>
           </div>
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-muted">
             {summary.limitUsd === null
               ? "No limit on this plan"
               : `of ${money(summary.limitUsd)}${summary.limitIsOverride ? " (custom)" : ""}`}
@@ -139,7 +139,7 @@ export default function BillingPage({ params }: { params: { orgId: string } }) {
         {summary.limitUsd !== null && (
           <>
             <div
-              className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-100"
+              className="mt-3 h-2 w-full overflow-hidden rounded-full bg-paper"
               role="progressbar"
               aria-valuenow={Math.round(pct)}
               aria-valuemin={0}
@@ -163,7 +163,7 @@ export default function BillingPage({ params }: { params: { orgId: string } }) {
       </section>
 
       <section className="card p-5">
-        <h2 className="mb-3 text-sm font-bold text-slate-900">Plan</h2>
+        <h2 className="mb-3 text-sm font-semibold text-primary">Plan</h2>
         <div className="grid gap-3 sm:grid-cols-3">
           {summary.plans.map((plan) => {
             const current = summary.planKey === plan.key;
@@ -173,21 +173,21 @@ export default function BillingPage({ params }: { params: { orgId: string } }) {
                 disabled={saving || current}
                 onClick={() => save({ plan: plan.key })}
                 aria-pressed={current}
-                className={`rounded-xl border p-3 text-left transition disabled:opacity-70 ${
+                className={`rounded-lg border p-3 text-left transition disabled:opacity-70 ${
                   current
-                    ? "border-violet-400 bg-violet-50/60"
-                    : "border-slate-200 hover:border-slate-300"
+                    ? "border-[var(--brand-secondary)] bg-[var(--brand-secondary)]/5"
+                    : "border-hair hover:border-slate-300"
                 }`}
               >
-                <span className="block text-sm font-bold text-slate-900">{plan.label}</span>
-                <span className="mt-0.5 block text-xs text-slate-500">
+                <span className="block text-sm font-semibold text-primary">{plan.label}</span>
+                <span className="mt-0.5 block text-xs text-muted">
                   {plan.monthlyCostLimitUsd === null
                     ? "No ceiling"
                     : `$${plan.monthlyCostLimitUsd} / month`}
                 </span>
-                <span className="mt-1 block text-[11px] text-slate-400">{plan.description}</span>
+                <span className="mt-1 block text-[11px] text-muted">{plan.description}</span>
                 {current && (
-                  <span className="mt-2 block text-[11px] font-semibold text-violet-700">
+                  <span className="mt-2 block text-[11px] font-semibold text-[var(--brand-secondary)]">
                     Current plan
                   </span>
                 )}
@@ -195,7 +195,7 @@ export default function BillingPage({ params }: { params: { orgId: string } }) {
             );
           })}
         </div>
-        <p className="mt-3 text-xs text-slate-500">
+        <p className="mt-3 text-xs text-muted">
           There is no payment provider connected. Changing a plan changes the
           spending ceiling only; nothing is charged.
         </p>
@@ -203,10 +203,10 @@ export default function BillingPage({ params }: { params: { orgId: string } }) {
 
       <section className="card space-y-4 p-5">
         <div>
-          <label htmlFor="limit" className="block text-sm font-bold text-slate-900">
+          <label htmlFor="limit" className="block text-sm font-semibold text-primary">
             Custom monthly limit
           </label>
-          <p className="mb-2 text-xs text-slate-500">
+          <p className="mb-2 text-xs text-muted">
             Leave blank to use the plan default. Only the Enterprise plan removes
             the ceiling entirely.
           </p>

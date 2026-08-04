@@ -8,40 +8,40 @@ const FEATURES = [
     title: "Technical Questions",
     body: "Surface the unclear points a developer must have answered before building.",
     icon: "fa-solid fa-circle-question",
-    color: "bg-pink-500",
+    color: "bg-[var(--brand-accent)]",
   },
   {
     title: "Statement of Work",
     body: "Full SOW: scope, exclusions, client responsibilities, risks, acceptance criteria.",
     icon: "fa-solid fa-file-contract",
-    color: "bg-cyan-500",
+    color: "bg-[var(--brand-secondary)]",
   },
   {
     title: "Milestones",
     body: "Phased delivery plan with deliverables, exit criteria, dependencies and effort estimates.",
     icon: "fa-solid fa-bullseye",
-    color: "bg-emerald-500",
+    color: "bg-[var(--success)]",
   },
 ];
 
 const DOC_VISUALS = [
-  { key: "sow", label: "SOW", icon: "fa-file-contract", color: "bg-violet-500", rotate: "-6deg" },
-  { key: "tq",  label: "TQs",  icon: "fa-circle-question", color: "bg-cyan-500",  rotate: "4deg" },
-  { key: "ms",  label: "Plan", icon: "fa-bullseye",         color: "bg-emerald-500", rotate: "-3deg" },
+  { key: "sow", label: "SOW", icon: "fa-file-contract", color: "bg-[var(--brand-primary)]", rotate: "-6deg" },
+  { key: "tq",  label: "TQs",  icon: "fa-circle-question", color: "bg-[var(--brand-secondary)]",  rotate: "4deg" },
+  { key: "ms",  label: "Plan", icon: "fa-bullseye",         color: "bg-[var(--success)]", rotate: "-3deg" },
 ];
 
 export default function Home() {
   return (
     <main>
-      {/* Hero — solid dark */}
+      {/* Hero */}
       <section className="relative overflow-hidden hero-dark">
         <div className="relative max-w-6xl mx-auto px-5 py-20 text-center anim-fade-in">
           <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 backdrop-blur px-4 py-1.5 text-xs font-semibold text-white mb-6">
-            <i className="fa-solid fa-wand-magic-sparkles text-cyan-300"></i> BA assistant for agencies & freelancers
+            <i className="fa-solid fa-wand-magic-sparkles text-[var(--brand-accent)]"></i> BA assistant for agencies & freelancers
           </span>
-          <h1 className="mx-auto max-w-3xl text-4xl font-bold tracking-tight text-white sm:text-5xl">
+          <h1 className="mx-auto max-w-3xl font-serif text-4xl font-semibold tracking-tight text-white sm:text-5xl">
             Turn a raw brief into a{" "}
-            <span className="text-cyan-300">
+            <span className="text-[var(--brand-accent)]">
               Senior BA deliverable pack
             </span>
           </h1>
@@ -52,15 +52,15 @@ export default function Home() {
           <div className="mt-10 flex items-center justify-center gap-4 flex-wrap">
             <Link
               href="/projects/new"
-              className="rounded-xl bg-white px-7 py-3.5 text-sm font-bold text-slate-900 hover:shadow-2xl transition-all hover:-translate-y-0.5"
+              className="inline-flex items-center gap-2 rounded-lg bg-white px-7 py-3.5 text-sm font-semibold text-slate-900 hover:shadow-xl transition-all hover:-translate-y-0.5"
             >
-              <i className="fa-solid fa-plus mr-2 text-violet-600"></i>Start a new project
+              <i className="fa-solid fa-plus text-[var(--brand-primary)]"></i>Start a new project
             </Link>
             <Link
               href="/projects"
-              className="rounded-xl border border-white/30 bg-white/5 backdrop-blur px-7 py-3.5 text-sm font-bold text-white hover:bg-white/15 transition-all"
+              className="inline-flex items-center gap-2 rounded-lg border border-white/30 bg-white/5 backdrop-blur px-7 py-3.5 text-sm font-semibold text-white hover:bg-white/15 transition-all"
             >
-              <i className="fa-solid fa-folder-open mr-2"></i>View projects
+              <i className="fa-solid fa-folder-open"></i>View projects
             </Link>
           </div>
 
@@ -70,7 +70,7 @@ export default function Home() {
               {DOC_VISUALS.map((d, i) => (
                 <div
                   key={d.key}
-                  className="doc-visual absolute w-20 h-24 rounded-2xl bg-white/95 shadow-2xl flex flex-col items-center justify-center text-slate-800 border border-white/40"
+                  className="doc-visual absolute w-20 h-24 rounded-xl bg-white/95 shadow-xl flex flex-col items-center justify-center text-slate-800 border border-hair"
                   style={{
                     top: i === 0 ? "20%" : i === 1 ? "55%" : "35%",
                     left: i === 0 ? "4%" : i === 1 ? "92%" : "88%",
@@ -78,10 +78,10 @@ export default function Home() {
                     animationDelay: `${i * 0.7}s`,
                   }}
                 >
-                  <span className={`h-9 w-9 rounded-xl ${d.color} flex items-center justify-center text-white text-base shadow-md`}>
+                  <span className={`h-9 w-9 rounded-lg ${d.color} flex items-center justify-center text-white text-base shadow-md`}>
                     <i className={d.icon}></i>
                   </span>
-                  <span className="mt-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">{d.label}</span>
+                  <span className="mt-1.5 text-[10px] font-mono uppercase tracking-wider text-muted">{d.label}</span>
                 </div>
               ))}
             </div>
@@ -89,14 +89,14 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Real, workspace-scoped metrics, recent projects and activity */}
+      {/* Workspace-scoped metrics */}
       <WorkspaceDashboard />
 
       {/* Features */}
       <section className="max-w-6xl mx-auto px-5 py-20">
         <div className="text-center mb-12">
-          <h2 className="text-3xl font-bold text-slate-900 mb-3">How it works</h2>
-          <p className="text-slate-600">Three steps to professional deliverables</p>
+          <h2 className="font-serif text-3xl font-semibold text-primary mb-3">How it works</h2>
+          <p className="text-muted">Three steps to professional deliverables</p>
         </div>
         <div className="grid gap-6 sm:grid-cols-3">
           {FEATURES.map((f, i) => (
@@ -105,23 +105,23 @@ export default function Home() {
               className="card card-hover p-6 anim-slide-up"
               style={{ animationDelay: `${i * 100}ms` }}
             >
-              <div className={`inline-flex h-14 w-14 items-center justify-center rounded-2xl ${f.color} text-white text-xl mb-4 shadow-lg`}>
+              <div className={`inline-flex h-14 w-14 items-center justify-center rounded-lg ${f.color} text-white text-xl mb-4 shadow-sm`}>
                 <i className={f.icon}></i>
               </div>
-              <h3 className="text-lg font-bold mb-2 text-slate-900">{f.title}</h3>
-              <p className="text-sm text-slate-600 leading-relaxed">{f.body}</p>
+              <h3 className="font-serif text-lg font-semibold mb-2 text-primary">{f.title}</h3>
+              <p className="text-sm text-muted leading-relaxed">{f.body}</p>
             </div>
           ))}
         </div>
       </section>
 
-      {/* CTA — solid dark */}
+      {/* CTA */}
       <section className="hero-dark py-20">
         <div className="max-w-4xl mx-auto text-center px-5 anim-fade-in">
           <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 backdrop-blur px-4 py-1.5 text-xs font-semibold text-white mb-5">
-            <i className="fa-solid fa-rocket text-cyan-300"></i> Ready in minutes
+            <i className="fa-solid fa-rocket text-[var(--brand-accent)]"></i> Ready in minutes
           </span>
-          <h2 className="text-3xl sm:text-4xl font-bold text-white mb-4">
+          <h2 className="font-serif text-3xl sm:text-4xl font-semibold text-white mb-4">
             Stop writing SOWs from scratch
           </h2>
           <p className="text-white/75 mb-8 max-w-2xl mx-auto">
@@ -129,9 +129,9 @@ export default function Home() {
           </p>
           <Link
             href="/projects/new"
-            className="inline-block rounded-xl bg-white px-8 py-4 text-sm font-bold text-slate-900 hover:shadow-2xl transition-all hover:-translate-y-0.5"
+            className="inline-inline-flex items-center gap-2 rounded-lg bg-white px-8 py-4 text-sm font-semibold text-slate-900 hover:shadow-xl transition-all hover:-translate-y-0.5"
           >
-            <i className="fa-solid fa-rocket mr-2 text-violet-600"></i>Create your first project
+            <i className="fa-solid fa-rocket text-[var(--brand-primary)]"></i>Create your first project
           </Link>
         </div>
       </section>

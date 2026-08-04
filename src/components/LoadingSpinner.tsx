@@ -15,7 +15,7 @@ export function PageLoader({ message = "Loading..." }: { message?: string }) {
   return (
     <div className="flex flex-col items-center justify-center min-h-[50vh] anim-fade-in">
       <div className="spinner-lg mb-4"></div>
-      <p className="text-slate-500 font-medium">{message}</p>
+      <p className="text-muted font-medium">{message}</p>
     </div>
   );
 }

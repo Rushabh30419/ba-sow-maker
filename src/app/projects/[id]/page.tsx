@@ -364,9 +364,9 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
     return (
       <main className="w-full min-h-screen flex items-center justify-center">
         <div className="text-center">
-          <i className="fa-solid fa-circle-exclamation text-red-400 text-4xl mb-4"></i>
-          <p className="text-red-600 font-semibold text-lg mb-4">Project not found.</p>
-          <Link href="/projects" className="text-sm text-violet-600 hover:underline">
+          <i className="fa-solid fa-circle-exclamation text-[var(--danger)]/60 text-4xl mb-4"></i>
+          <p className="text-[var(--danger)] font-semibold text-lg mb-4">Project not found.</p>
+          <Link href="/projects" className="text-sm text-[var(--brand-secondary)] hover:underline">
             <i className="fa-solid fa-arrow-left mr-1"></i> Back to Projects
           </Link>
         </div>
@@ -673,9 +673,9 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
         </aside>
 
         {/* ── Main content ────────────────────────────────────────── */}
-        <section className="flex-1 flex flex-col overflow-hidden bg-slate-50">
+        <section className="flex-1 flex flex-col overflow-hidden bg-paper">
           {/* Tabs strip */}
-          <div className="bg-white border-b border-slate-200">
+          <div className="bg-white border-b border-hair">
             <div className="tab-strip scroll-slim">
               {allTabs.map((t) => {
                 const visuallyActive = activeTab === t.key;
@@ -695,17 +695,17 @@ export default function ProjectDetail({ params }: { params: { id: string } }) {
 
           <div className="flex-1 overflow-y-auto p-6 scroll-slim scroll-brand">
             {error && (
-              <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 anim-fade-in">
+              <div className="mb-4 rounded-lg border border-[var(--danger)]/30 bg-[var(--danger)]/5 px-4 py-3 text-sm text-[var(--danger)] anim-fade-in">
                 <i className="fa-solid fa-circle-exclamation mr-2"></i>{error}
               </div>
             )}
 
             {activeTab === "export" && (
               <div className="max-w-2xl mx-auto anim-fade-in">
-                <h2 className="text-xl font-bold text-slate-900 mb-2">
-                  <i className="fa-solid fa-download mr-2 text-violet-600"></i>Export Deliverables
+                <h2 className="text-xl font-semibold text-primary mb-2">
+                  <i className="fa-solid fa-download mr-2 text-[var(--brand-secondary)]"></i>Export Deliverables
                 </h2>
-                <p className="text-sm text-slate-500 mb-6">Download your generated documents as .docx, .pdf or .md files.</p>
+                <p className="text-sm text-muted mb-6">Download your generated documents as .docx, .pdf or .md files.</p>
                 <div className="space-y-3">
                   <a href={`/api/projects/${id}/export?step=all`}
                     className={`flex items-center gap-4 rounded-xl border bg-white p-5 hover:shadow-md transition-all ${

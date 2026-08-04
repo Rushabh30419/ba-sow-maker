@@ -133,8 +133,8 @@ export default function OrganizationDetailPage() {
   if (!org) {
     return (
       <main className="mx-auto w-full max-w-3xl px-4 py-16 text-center">
-        <p className="text-sm text-red-600">{error || "Organization not found."}</p>
-        <Link href="/organizations" className="mt-4 inline-block text-sm text-violet-600 hover:underline">
+        <p className="text-sm text-[var(--danger)]">{error || "Organization not found."}</p>
+        <Link href="/organizations" className="mt-4 inline-block text-sm text-[var(--brand-secondary)] hover:underline">
           Back to organizations
         </Link>
       </main>
@@ -144,33 +144,33 @@ export default function OrganizationDetailPage() {
   return (
     <ErrorBoundary>
       <main className="mx-auto w-full max-w-5xl px-4 py-10">
-        <Link href="/organizations" className="text-xs text-slate-500 hover:text-slate-800">
+        <Link href="/organizations" className="text-xs text-muted hover:text-primary">
           <i className="fa-solid fa-arrow-left mr-1" /> All organizations
         </Link>
 
         <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900">{org.name}</h1>
-            <p className="mt-1 text-sm text-slate-500">
+            <h1 className="text-2xl font-semibold text-primary">{org.name}</h1>
+            <p className="mt-1 text-sm text-muted">
               /{org.slug} &middot; you are {org.viewerRole.toLowerCase()}
             </p>
           </div>
         </div>
 
         {error && (
-          <div role="alert" className="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <div role="alert" className="mt-6 rounded-lg border border-[var(--danger)]/30 bg-[var(--danger)]/5 px-4 py-3 text-sm text-[var(--danger)]">
             {error}
           </div>
         )}
         {notice && (
-          <div className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+          <div className="mt-6 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
             {notice}
           </div>
         )}
 
         {/* ── Workspaces ─────────────────────────────────────────────── */}
         <section className="mt-8">
-          <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Workspaces</h2>
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Workspaces</h2>
           <div className="mt-3 grid gap-2">
             {org.tenants.map((t) => (
               <Link
@@ -179,8 +179,8 @@ export default function OrganizationDetailPage() {
                 className="card card-hover flex items-center justify-between gap-4 p-4"
               >
                 <div>
-                  <div className="font-semibold text-slate-900">{t.name}</div>
-                  <div className="mt-0.5 text-xs text-slate-500">
+                  <div className="font-semibold text-primary">{t.name}</div>
+                  <div className="mt-0.5 text-xs text-muted">
                     {t._count.memberships} {t._count.memberships === 1 ? "member" : "members"} &middot;{" "}
                     {t._count.projects} {t._count.projects === 1 ? "project" : "projects"}
                   </div>
@@ -218,7 +218,7 @@ export default function OrganizationDetailPage() {
               <button
                 type="submit"
                 disabled={busy || !newWorkspace.trim()}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                className="rounded-lg border border-hair px-4 py-2 text-sm font-semibold text-primary hover:bg-paper"
               >
                 <i className="fa-solid fa-plus mr-2" />
                 Add workspace
@@ -229,15 +229,15 @@ export default function OrganizationDetailPage() {
 
         {/* ── Members ────────────────────────────────────────────────── */}
         <section className="mt-8">
-          <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">
             Members ({members.length})
           </h2>
-          <div className="card mt-3 divide-y divide-slate-100">
-            {members.map((m) => (
-              <div key={m.userId} className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <div className="card mt-3 divide-y divide-hair">
+            {members.map((m, idx) => (
+              <div key={m.userId} className={`flex flex-wrap items-center justify-between gap-3 p-4 ${idx % 2 === 1 ? "bg-paper" : ""}`}>
                 <div className="min-w-0">
-                  <div className="truncate font-semibold text-slate-900">{m.name || m.email}</div>
-                  <div className="truncate text-xs text-slate-500">{m.email}</div>
+                  <div className="truncate font-semibold text-primary">{m.name || m.email}</div>
+                  <div className="truncate text-xs text-muted">{m.email}</div>
                 </div>
                 <div className="flex items-center gap-2">
                   {canManage ? (
@@ -279,7 +279,7 @@ export default function OrganizationDetailPage() {
                           "Member removed."
                         )
                       }
-                      className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50"
+                      className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[var(--danger)] hover:bg-[var(--danger)]/5"
                       aria-label={`Remove ${m.email}`}
                     >
                       Remove
@@ -294,7 +294,7 @@ export default function OrganizationDetailPage() {
         {/* ── Invitations ────────────────────────────────────────────── */}
         {canManage && (
           <section className="mt-8">
-            <h2 className="text-sm font-bold uppercase tracking-wide text-slate-500">Invite someone</h2>
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">Invite someone</h2>
 
             <form onSubmit={invite} className="card mt-3 grid gap-3 p-5 sm:grid-cols-[2fr_1fr_1fr_auto]">
               <input
@@ -334,22 +334,22 @@ export default function OrganizationDetailPage() {
               <button
                 type="submit"
                 disabled={busy}
-                className="brand-btn rounded-xl px-4 py-2 text-sm font-bold"
+                className="brand-btn rounded-lg px-4 py-2 text-sm font-semibold"
               >
                 Invite
               </button>
             </form>
 
             {inviteLink && (
-              <div className="mt-3 rounded-xl border border-violet-200 bg-violet-50 p-4">
-                <p className="text-xs font-semibold text-violet-900">
+              <div className="mt-3 rounded-lg border border-[var(--brand-secondary)]/30 bg-[var(--brand-secondary)]/5 p-4">
+                <p className="text-xs font-semibold text-[var(--brand-secondary)]">
                   Copy this link now. It is shown once and cannot be retrieved later.
                 </p>
                 <div className="mt-2 flex gap-2">
                   <input readOnly value={inviteLink} className="input-base font-mono !text-xs" />
                   <button
                     onClick={() => navigator.clipboard?.writeText(inviteLink)}
-                    className="rounded-xl bg-violet-600 px-3 py-2 text-xs font-bold text-white hover:bg-violet-700"
+                    className="rounded-lg bg-[var(--brand-secondary)] px-3 py-2 text-xs font-semibold text-white hover:opacity-90"
                   >
                     Copy
                   </button>
@@ -358,12 +358,12 @@ export default function OrganizationDetailPage() {
             )}
 
             {invitations.length > 0 && (
-              <div className="card mt-3 divide-y divide-slate-100">
+              <div className="card mt-3 divide-y divide-hair">
                 {invitations.map((inv) => (
                   <div key={inv.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
                     <div className="min-w-0">
-                      <div className="truncate text-sm font-semibold text-slate-900">{inv.email}</div>
-                      <div className="text-xs text-slate-500">
+                      <div className="truncate text-sm font-semibold text-primary">{inv.email}</div>
+                      <div className="text-xs text-muted">
                         {inv.orgRole}
                         {inv.tenant ? ` · ${inv.tenant.name}` : ""} &middot; expires{" "}
                         {new Date(inv.expiresAt).toLocaleDateString()}
@@ -393,7 +393,7 @@ export default function OrganizationDetailPage() {
                               "Invitation revoked."
                             )
                           }
-                          className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50"
+                          className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[var(--danger)] hover:bg-[var(--danger)]/5"
                         >
                           Revoke
                         </button>
@@ -409,8 +409,8 @@ export default function OrganizationDetailPage() {
         {/* ── Danger zone ────────────────────────────────────────────── */}
         {org.viewerRole === "OWNER" && !org.personal && (
           <section className="mt-10">
-            <h2 className="text-sm font-bold uppercase tracking-wide text-red-500">Danger zone</h2>
-            <div className="mt-3 rounded-xl border border-red-200 bg-red-50 p-5">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-[var(--danger)]">Danger zone</h2>
+            <div className="mt-3 rounded-lg border border-[var(--danger)]/30 bg-[var(--danger)]/5 p-5">
               <p className="text-sm text-red-800">
                 Deleting this organization permanently removes every workspace, project and
                 document inside it. This cannot be undone.
@@ -429,7 +429,7 @@ export default function OrganizationDetailPage() {
                   );
                   if (ok) router.push("/organizations");
                 }}
-                className="mt-3 rounded-xl bg-red-600 px-4 py-2 text-sm font-bold text-white hover:bg-red-700"
+                className="mt-3 rounded-lg bg-[var(--danger)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
               >
                 Delete organization
               </button>

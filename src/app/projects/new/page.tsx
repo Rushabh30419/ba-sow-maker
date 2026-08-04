@@ -139,7 +139,7 @@ export default function NewProjectPage() {
           {/* Back link */}
           <Link
             href="/projects"
-            className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-violet-700 mb-5 transition group"
+            className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-[var(--brand-secondary)] mb-5 transition group"
           >
             <i className="fa-solid fa-arrow-left text-xs group-hover:-translate-x-0.5 transition-transform"></i>
             Back to Projects
@@ -149,11 +149,11 @@ export default function NewProjectPage() {
           <div className="card overflow-hidden">
             <div className="hero-dark relative px-6 py-7 sm:px-8 sm:py-9">
               <div className="flex items-start gap-4">
-                <div className="h-12 w-12 shrink-0 rounded-2xl bg-white/10 backdrop-blur border border-white/15 flex items-center justify-center text-white text-xl shadow-lg">
+                <div className="h-12 w-12 shrink-0 rounded-lg bg-white/10 backdrop-blur border border-white/15 flex items-center justify-center text-white text-xl shadow-lg">
                   <i className="fa-solid fa-rocket"></i>
                 </div>
                 <div className="flex-1">
-                  <h1 className="text-2xl sm:text-3xl font-bold text-white">New Project</h1>
+                  <h1 className="text-2xl sm:text-3xl font-semibold text-white">New Project</h1>
                   <p className="text-white/75 text-sm mt-1.5 max-w-xl">
                     Paste your brief to get started. The more detail you give, the better the deliverables.
                   </p>
@@ -163,17 +163,17 @@ export default function NewProjectPage() {
               {/* Step dots */}
               <div className="mt-6 flex items-center gap-2 text-xs text-white/70">
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="h-5 w-5 rounded-full bg-white text-violet-700 flex items-center justify-center text-[10px] font-bold">1</span>
+                  <span className="h-5 w-5 rounded-full bg-white text-[var(--brand-secondary)] flex items-center justify-center text-[10px] font-semibold">1</span>
                   Brief
                 </span>
                 <span className="h-px flex-1 bg-white/20"></span>
                 <span className="inline-flex items-center gap-1.5 text-white/50">
-                  <span className="h-5 w-5 rounded-full bg-white/15 text-white/70 flex items-center justify-center text-[10px] font-bold">2</span>
+                  <span className="h-5 w-5 rounded-full bg-white/15 text-white/70 flex items-center justify-center text-[10px] font-semibold">2</span>
                   Generate
                 </span>
                 <span className="h-px flex-1 bg-white/10"></span>
                 <span className="inline-flex items-center gap-1.5 text-white/50">
-                  <span className="h-5 w-5 rounded-full bg-white/15 text-white/70 flex items-center justify-center text-[10px] font-bold">3</span>
+                  <span className="h-5 w-5 rounded-full bg-white/15 text-white/70 flex items-center justify-center text-[10px] font-semibold">3</span>
                   Export
                 </span>
               </div>
@@ -181,7 +181,7 @@ export default function NewProjectPage() {
 
             <form onSubmit={submit} className="p-6 sm:p-8 space-y-6">
               {providers.length === 0 && (
-                <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 flex items-start gap-2.5">
+                <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 flex items-start gap-2.5">
                   <i className="fa-solid fa-triangle-exclamation mt-0.5"></i>
                   <span>
                     No AI providers configured. Add an API key to{" "}
@@ -190,7 +190,7 @@ export default function NewProjectPage() {
                 </div>
               )}
               {error && (
-                <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 flex items-start gap-2.5 anim-fade-in">
+                <div className="rounded-lg border border-[var(--danger)]/30 bg-[var(--danger)]/5 px-4 py-3 text-sm text-[var(--danger)] flex items-start gap-2.5 anim-fade-in">
                   <i className="fa-solid fa-circle-exclamation mt-0.5"></i>
                   <span>{error}</span>
                 </div>
@@ -199,9 +199,9 @@ export default function NewProjectPage() {
               {/* Name + client */}
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-slate-700">
-                    <i className="fa-solid fa-folder text-violet-500 text-xs"></i>
-                    Project name <span className="text-red-500">*</span>
+                  <span className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-primary">
+                    <i className="fa-solid fa-folder text-[var(--brand-secondary)] text-xs"></i>
+                    Project name <span className="text-[var(--danger)]">*</span>
                   </span>
                   <input
                     className="input-base"
@@ -211,8 +211,8 @@ export default function NewProjectPage() {
                   />
                 </label>
                 <label className="block">
-                  <span className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-slate-700">
-                    <i className="fa-solid fa-building text-violet-500 text-xs"></i>
+                  <span className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-primary">
+                    <i className="fa-solid fa-building text-[var(--brand-secondary)] text-xs"></i>
                     Client
                   </span>
                   <input
@@ -227,9 +227,9 @@ export default function NewProjectPage() {
               {/* Brief */}
               <div>
                 <label className="block">
-                  <span className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-slate-700">
-                    <i className="fa-solid fa-file-lines text-violet-500 text-xs"></i>
-                    Project requirements / brief <span className="text-red-500">*</span>
+                  <span className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-primary">
+                    <i className="fa-solid fa-file-lines text-[var(--brand-secondary)] text-xs"></i>
+                    Project requirements / brief <span className="text-[var(--danger)]">*</span>
                   </span>
                   <RichEditor
                     value={requirements}
@@ -237,7 +237,7 @@ export default function NewProjectPage() {
                     minHeight="14rem"
                     placeholder="Paste everything: goals, features, integrations, tech stack, constraints, deadlines…"
                   />
-                  <span className="mt-1.5 block text-xs text-slate-400">
+                  <span className="mt-1.5 block text-xs text-muted">
                     <i className="fa-solid fa-lightbulb text-amber-400 mr-1"></i>
                     Tip: include audience, success metrics and any must-have integrations for sharper outputs.
                   </span>
@@ -246,10 +246,10 @@ export default function NewProjectPage() {
 
               {/* Reference files (drag & drop) */}
               <div>
-                <span className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-slate-700">
-                  <i className="fa-solid fa-paperclip text-violet-500 text-xs"></i>
+                <span className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-primary">
+                  <i className="fa-solid fa-paperclip text-[var(--brand-secondary)] text-xs"></i>
                   Reference files
-                  <span className="text-slate-400 font-normal">
+                  <span className="text-muted font-normal">
                     — optional, PDF / DOCX / TXT / MD, max 15 MB each
                   </span>
                 </span>
@@ -263,13 +263,13 @@ export default function NewProjectPage() {
                     if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
                   }}
                 >
-                  <div className="h-12 w-12 rounded-2xl bg-violet-100 text-violet-600 flex items-center justify-center text-xl">
+                  <div className="h-12 w-12 rounded-lg bg-[var(--brand-secondary)]/5 text-[var(--brand-secondary)] flex items-center justify-center text-xl">
                     <i className="fa-solid fa-cloud-arrow-up"></i>
                   </div>
-                  <p className="text-sm font-semibold text-slate-700">
+                  <p className="text-sm font-semibold text-primary">
                     {drag ? "Drop to upload" : "Drag & drop or click to upload"}
                   </p>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-muted">
                     Briefs, RFPs, specs, prior SOWs — used to ground the AI
                   </p>
                   <input
@@ -290,7 +290,7 @@ export default function NewProjectPage() {
                       return (
                         <li
                           key={`${f.name}:${f.size}:${i}`}
-                          className="flex items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm group"
+                          className="flex items-center gap-2.5 rounded-lg border border-hair bg-white px-3 py-2 text-sm group"
                         >
                           <span className={`h-8 w-8 rounded-lg flex items-center justify-center text-white text-xs shadow-sm fileicon-${ft}`}>
                             <i className={`fa-solid ${meta.icon}`}></i>
@@ -298,14 +298,14 @@ export default function NewProjectPage() {
                           <span className={`filepill-${ft} text-[10px] font-bold uppercase tracking-wide border rounded px-1.5 py-0.5`}>
                             {meta.label}
                           </span>
-                          <span className="flex-1 truncate text-slate-700">{f.name}</span>
-                          <span className="text-xs text-slate-400 tabular-nums">
+                          <span className="flex-1 truncate text-primary">{f.name}</span>
+                          <span className="text-xs text-muted tabular-nums">
                             {(f.size / 1024 / 1024).toFixed(2)} MB
                           </span>
                           <button
                             type="button"
                             onClick={() => removeFile(i)}
-                            className="h-7 w-7 rounded-md text-slate-400 hover:text-red-500 hover:bg-red-50 transition flex items-center justify-center"
+                            className="h-7 w-7 rounded-md text-muted hover:text-[var(--danger)] hover:bg-[var(--danger)]/5 transition flex items-center justify-center"
                             title="Remove"
                           >
                             <i className="fa-solid fa-xmark text-xs"></i>
@@ -320,8 +320,8 @@ export default function NewProjectPage() {
               {/* AI provider + model */}
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-slate-700">
-                    <i className="fa-solid fa-microchip text-violet-500 text-xs"></i>
+                  <span className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-primary">
+                    <i className="fa-solid fa-microchip text-[var(--brand-secondary)] text-xs"></i>
                     AI provider
                   </span>
                   <select
@@ -338,12 +338,12 @@ export default function NewProjectPage() {
                   </select>
                 </label>
                 <label className="block">
-                  <span className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-slate-700">
-                    <i className="fa-solid fa-cube text-violet-500 text-xs"></i>
+                  <span className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-primary">
+                    <i className="fa-solid fa-cube text-[var(--brand-secondary)] text-xs"></i>
                     Model
-                    <span className="text-slate-400 font-normal">(optional)</span>
+                    <span className="text-muted font-normal">(optional)</span>
                     {modelsLoading && (
-                      <i className="fa-solid fa-spinner fa-spin text-slate-400 text-xs"></i>
+                      <i className="fa-solid fa-spinner fa-spin text-muted text-xs"></i>
                     )}
                   </span>
                   <select
@@ -361,11 +361,11 @@ export default function NewProjectPage() {
                 </label>
               </div>
 
-              <div className="border-t border-slate-100 pt-5 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+              <div className="border-t border-hair pt-5 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
                 <button
                   type="submit"
                   disabled={creating || providers.length === 0}
-                  className="brand-btn rounded-xl px-6 py-3 text-sm font-bold flex-1 sm:flex-none"
+                  className="brand-btn rounded-lg px-6 py-3 text-sm font-semibold flex-1 sm:flex-none"
                 >
                   {creating ? (
                     <span className="inline-flex items-center gap-2">
@@ -381,7 +381,7 @@ export default function NewProjectPage() {
                 </button>
                 <Link
                   href="/projects"
-                  className="text-sm text-slate-500 hover:text-slate-800 font-medium text-center sm:text-left px-3 py-2"
+                  className="text-sm text-muted hover:text-primary font-medium text-center sm:text-left px-3 py-2"
                 >
                   Cancel
                 </Link>

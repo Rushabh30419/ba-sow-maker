@@ -105,9 +105,9 @@ function Stat({
     <div className="stat-card anim-slide-up" style={{ animationDelay: `${delay}ms` }}>
       <div className="flex items-start justify-between">
         <div className="min-w-0">
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">{label}</p>
-          <p className="mt-2 text-3xl font-bold text-slate-900">{value}</p>
-          {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
+          <p className="text-xs font-mono uppercase tracking-wider text-muted">{label}</p>
+          <p className="mt-2 text-3xl font-semibold text-primary">{value}</p>
+          {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
         </div>
         <span className={`stat-icon ${color}`}>
           <i className={`fa-solid ${icon}`} />
@@ -139,7 +139,7 @@ export default function WorkspaceDashboard() {
       <section className="relative z-10 mx-auto -mt-10 max-w-6xl px-5">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="stat-card h-28 animate-pulse bg-slate-100" />
+            <div key={i} className="stat-card h-28 animate-pulse bg-paper" />
           ))}
         </div>
       </section>
@@ -159,7 +159,7 @@ export default function WorkspaceDashboard() {
             value={String(counts.projects)}
             hint={`${counts.projectsInProgress} in progress · ${counts.projectsCompleted} complete`}
             icon="fa-folder-open"
-            color="bg-violet-500"
+            color="bg-[var(--brand-primary)]"
             delay={0}
           />
           <Stat
@@ -167,7 +167,7 @@ export default function WorkspaceDashboard() {
             value={String(counts.deliverables)}
             hint="generated documents"
             icon="fa-file-lines"
-            color="bg-cyan-500"
+            color="bg-[var(--brand-secondary)]"
             delay={80}
           />
           <Stat
@@ -175,7 +175,7 @@ export default function WorkspaceDashboard() {
             value={String(counts.documents)}
             hint={`${counts.documentsIndexed} indexed for retrieval`}
             icon="fa-database"
-            color="bg-emerald-500"
+            color="bg-[var(--success)]"
             delay={160}
           />
           {usageThisMonth ? (
@@ -186,7 +186,7 @@ export default function WorkspaceDashboard() {
                 usageThisMonth.inputTokens + usageThisMonth.outputTokens
               )} tokens`}
               icon="fa-coins"
-              color="bg-amber-500"
+              color="bg-[var(--brand-accent)]"
               delay={240}
             />
           ) : (
@@ -195,16 +195,16 @@ export default function WorkspaceDashboard() {
               value={String(counts.members)}
               hint={`in ${data.tenant.name}`}
               icon="fa-users"
-              color="bg-amber-500"
+              color="bg-[var(--brand-accent)]"
               delay={240}
             />
           )}
         </div>
 
         {activeJobs.length > 0 && (
-          <div className="mt-4 flex items-center gap-3 rounded-2xl border border-cyan-200 bg-cyan-50 px-5 py-3">
-            <i className="fa-solid fa-spinner fa-spin text-cyan-600" />
-            <p className="text-sm font-medium text-cyan-900">
+          <div className="mt-4 flex items-center gap-3 rounded-lg border border-[var(--brand-secondary)]/30 bg-[var(--brand-secondary)]/5 px-5 py-3">
+            <i className="fa-solid fa-spinner fa-spin text-[var(--brand-secondary)]" />
+            <p className="text-sm font-medium text-primary">
               {activeJobs.length} generation {activeJobs.length === 1 ? "run is" : "runs are"}{" "}
               in progress in this workspace.
             </p>
@@ -217,21 +217,21 @@ export default function WorkspaceDashboard() {
           {/* ── Recent projects ────────────────────────────────────── */}
           <div>
             <div className="mb-3 flex items-end justify-between">
-              <h2 className="text-lg font-bold text-slate-900">Recent projects</h2>
-              <Link href="/projects" className="text-sm font-semibold text-violet-600 hover:underline">
+              <h2 className="font-serif text-lg font-semibold text-primary">Recent projects</h2>
+              <Link href="/projects" className="text-sm font-medium text-[var(--brand-secondary)] hover:underline">
                 View all
               </Link>
             </div>
 
-            <div className="card divide-y divide-slate-100">
+            <div className="card divide-y divide-hair">
               {recentProjects.map((p) => (
                 <Link
                   key={p.id} href={`/projects/${p.id}`}
-                  className="flex items-center justify-between gap-3 p-4 transition hover:bg-slate-50"
+                  className="flex items-center justify-between gap-3 p-4 transition hover:bg-paper"
                 >
                   <div className="min-w-0">
-                    <p className="truncate font-semibold text-slate-900">{p.name}</p>
-                    <p className="truncate text-xs text-slate-500">
+                    <p className="truncate font-semibold text-primary">{p.name}</p>
+                    <p className="truncate text-xs text-muted">
                       {p.clientName || "No client"} &middot; {p.stepCount}{" "}
                       {p.stepCount === 1 ? "deliverable" : "deliverables"} &middot;{" "}
                       {relative(p.updatedAt)}
@@ -243,10 +243,10 @@ export default function WorkspaceDashboard() {
 
               {recentProjects.length === 0 && (
                 <div className="p-10 text-center">
-                  <p className="text-sm text-slate-500">No projects in this workspace yet.</p>
+                  <p className="text-sm text-muted">No projects in this workspace yet.</p>
                   <Link
                     href="/projects/new"
-                    className="brand-btn mt-4 inline-block rounded-xl px-4 py-2 text-sm font-bold"
+                    className="brand-btn mt-4 inline-block rounded-lg px-4 py-2 text-sm font-medium"
                   >
                     Create the first one
                   </Link>
@@ -257,23 +257,23 @@ export default function WorkspaceDashboard() {
 
           {/* ── Activity ───────────────────────────────────────────── */}
           <div>
-            <h2 className="mb-3 text-lg font-bold text-slate-900">Activity</h2>
+            <h2 className="mb-3 font-serif text-lg font-semibold text-primary">Activity</h2>
             <div className="card p-2">
               {recentActivity.map((a) => (
                 <div key={a.id} className="flex items-start gap-3 px-3 py-2.5">
-                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-violet-400" />
+                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--brand-secondary)]" />
                   <div className="min-w-0">
-                    <p className="text-sm text-slate-800">
-                      <span className="font-semibold">{a.actorName || "Someone"}</span>{" "}
+                    <p className="text-sm text-primary">
+                      <span className="font-medium">{a.actorName || "Someone"}</span>{" "}
                       {ACTION_LABEL[a.action] ?? a.action.replace(/[._]/g, " ")}
                     </p>
-                    <p className="text-xs text-slate-400">{relative(a.createdAt)}</p>
+                    <p className="text-xs text-muted">{relative(a.createdAt)}</p>
                   </div>
                 </div>
               ))}
 
               {recentActivity.length === 0 && (
-                <p className="p-8 text-center text-sm text-slate-500">
+                  <p className="p-8 text-center text-sm text-muted">
                   Nothing has happened in this workspace yet.
                 </p>
               )}

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { PageLoader } from "@/components/LoadingSpinner";
+import PageHeader from "@/components/ui/PageHeader";
 
 interface User {
   id: string;
@@ -78,57 +79,57 @@ export default function AdminUsersPage() {
 
   return (
     <main className="p-8 overflow-y-auto">
-        <h1 className="text-2xl font-bold text-ink mb-6"><i className="fa-solid fa-users mr-2 text-violet-600"></i>Users</h1>
+        <PageHeader title="Users" ledgerIndex="02" />
         {flash && <p className="mb-4 text-sm text-emerald-600 font-medium"><i className="fa-solid fa-check mr-1"></i>{flash}</p>}
         {error && (
-          <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-700">
+          <p role="alert" className="mb-4 rounded-lg border border-[var(--danger)]/30 bg-[var(--danger)]/5 px-3 py-2 text-sm font-medium text-[var(--danger)]">
             <i className="fa-solid fa-circle-exclamation mr-1"></i>{error}
           </p>
         )}
 
         <div className="mb-4 flex gap-3">
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by email or name..."
-            className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-violet-500 focus:outline-none" />
-          <button onClick={load} className="brand-btn rounded-lg px-4 py-2 text-sm font-bold">Search</button>
+            className="flex-1 rounded-lg border border-hair px-3 py-2 text-sm focus:border-violet-500 focus:outline-none" />
+          <button onClick={load} className="brand-btn rounded-lg px-4 py-2 text-sm font-medium">Search</button>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+        <div className="rounded-lg border border-hair bg-white overflow-hidden">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 border-b border-slate-200">
+            <thead className="bg-paper border-b border-hair">
               <tr>
-                <th className="text-left px-4 py-3 font-semibold text-slate-600">Email</th>
-                <th className="text-left px-4 py-3 font-semibold text-slate-600">Name</th>
-                <th className="text-left px-4 py-3 font-semibold text-slate-600">Role</th>
-                <th className="text-left px-4 py-3 font-semibold text-slate-600">Status</th>
-                <th className="text-left px-4 py-3 font-semibold text-slate-600">Projects</th>
-                <th className="text-left px-4 py-3 font-semibold text-slate-600">Generations</th>
-                <th className="text-left px-4 py-3 font-semibold text-slate-600">Joined</th>
+                <th className="text-left px-4 py-3 font-semibold text-muted">Email</th>
+                <th className="text-left px-4 py-3 font-semibold text-muted">Name</th>
+                <th className="text-left px-4 py-3 font-semibold text-muted">Role</th>
+                <th className="text-left px-4 py-3 font-semibold text-muted">Status</th>
+                <th className="text-left px-4 py-3 font-semibold text-muted">Projects</th>
+                <th className="text-left px-4 py-3 font-semibold text-muted">Generations</th>
+                <th className="text-left px-4 py-3 font-semibold text-muted">Joined</th>
                 <th className="px-4 py-3"></th>
               </tr>
             </thead>
             <tbody>
-              {users.map((u) => (
-                <tr key={u.id} className="border-b border-slate-100 hover:bg-slate-50">
-                  <td className="px-4 py-3 font-medium text-ink">{u.email}</td>
-                  <td className="px-4 py-3 text-slate-600">{u.name || "—"}</td>
+              {users.map((u, idx) => (
+                <tr key={u.id} className={`border-b border-hair hover:bg-paper ${idx % 2 === 1 ? 'bg-paper' : ''}`}>
+                  <td className="px-4 py-3 font-medium text-primary">{u.email}</td>
+                  <td className="px-4 py-3 text-muted">{u.name || "—"}</td>
                   <td className="px-4 py-3">
-                    <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${u.role === "admin" ? "bg-violet-100 text-violet-700" : "bg-slate-100 text-slate-600"}`}>
+                    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${u.role === "admin" ? "bg-[var(--brand-secondary)]/10 text-[var(--brand-secondary)]" : "bg-paper text-muted"}`}>
                       {u.role}
                     </span>
                   </td>
                   <td className="px-4 py-3">
-                    <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
+                    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
                       u.status === "ACTIVE"
                         ? "bg-emerald-100 text-emerald-700"
                         : u.status === "SUSPENDED"
                           ? "bg-amber-100 text-amber-700"
-                          : "bg-slate-100 text-slate-600"
+                          : "bg-paper text-muted"
                     }`}>
                       {u.status.toLowerCase()}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-slate-600">{u._count.projects}</td>
-                  <td className="px-4 py-3 text-slate-600">{u._count.generationUsage}</td>
+                  <td className="px-4 py-3 text-muted">{u._count.projects}</td>
+                  <td className="px-4 py-3 text-muted">{u._count.generationUsage}</td>
                   <td className="px-4 py-3 text-xs text-slate-400">{new Date(u.createdAt).toLocaleDateString()}</td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-3">
@@ -141,7 +142,7 @@ export default function AdminUsersPage() {
                             `${u.email} is now ${u.role === "admin" ? "user" : "admin"}`
                           )
                         }
-                        className="text-xs text-violet-600 hover:underline disabled:opacity-50"
+                        className="text-xs text-[var(--brand-secondary)] hover:underline disabled:opacity-50"
                       >
                         {u.role === "admin" ? "Demote" : "Promote"}
                       </button>
@@ -161,7 +162,7 @@ export default function AdminUsersPage() {
                       <button
                         disabled={busy}
                         onClick={() => remove(u)}
-                        className="text-xs text-red-600 hover:underline disabled:opacity-50"
+                        className="text-xs text-[var(--danger)] hover:underline disabled:opacity-50"
                       >
                         Delete
                       </button>
