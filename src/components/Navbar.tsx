@@ -6,8 +6,8 @@ import NotificationBell from "./NotificationBell";
 import Link from "next/link";
 
 const NAV = [
+  { href: "/dashboard", label: "Dashboard", icon: "fa-house" },
   { href: "/projects", label: "Projects", icon: "fa-folder-open" },
-  { href: "/projects/new", label: "New project", icon: "fa-plus" },
   { href: "/analytics", label: "Usage", icon: "fa-chart-line" },
   { href: "/organizations", label: "Organizations", icon: "fa-building" },
   { href: "/settings", label: "Settings", icon: "fa-gear" },

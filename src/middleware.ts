@@ -39,9 +39,9 @@ export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const authed = await hasValidSession(req);
 
-  // Logged-in users hitting login/register go to their projects.
+  // Logged-in users hitting login/register go to dashboard.
   if (authed && (pathname === "/login" || pathname === "/register")) {
-    return NextResponse.redirect(new URL("/projects", req.url));
+    return NextResponse.redirect(new URL("/dashboard", req.url));
   }
 
   if (isPublic(pathname) || authed) {
@@ -54,7 +54,7 @@ export async function middleware(req: NextRequest) {
   }
 
   const loginUrl = new URL("/login", req.url);
-  loginUrl.searchParams.set("next", pathname);
+  loginUrl.searchParams.set("next", "/dashboard");
   return NextResponse.redirect(loginUrl);
 }
 
