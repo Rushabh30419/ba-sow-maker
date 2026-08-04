@@ -110,7 +110,7 @@ export default function AdminSidebar() {
         {/* Footer */}
         <div className="p-4 border-t border-white/10">
           <Link
-            href="/projects"
+            href="/dashboard"
             className="flex items-center gap-2 text-xs text-slate-400 transition hover:text-[var(--brand-accent)] min-h-[44px]"
           >
             <i className="fa-solid fa-arrow-left"></i>

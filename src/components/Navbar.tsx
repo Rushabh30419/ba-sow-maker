@@ -101,7 +101,7 @@ export default function Navbar() {
       <div className="w-full px-4 sm:px-6 py-2.5">
         <div className="flex items-center justify-between gap-4">
           {/* Brand */}
-          <Link href="/projects" className="flex items-center gap-2.5 group shrink-0">
+          <Link href="/dashboard" className="flex items-center gap-2.5 group shrink-0">
             <span className="h-9 w-9 rounded-lg flex items-center justify-center text-white text-base shadow-sm group-hover:brightness-110 transition-all brand-bg">
               <i className="fa-solid fa-file-contract"></i>
             </span>
